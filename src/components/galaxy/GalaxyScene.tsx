@@ -342,11 +342,11 @@ function buildWorld(fontDisplay: string, onTerritories?: () => void): Groups {
     );
     const bearings = new THREE.Group();
     const and = new THREE.Vector3(ANDROMEDA_DIR[0], ANDROMEDA_DIR[1], 0);
-    bearings.add(
-        new THREE.ArrowHelper(and, and.clone().multiplyScalar(47), 8, 0x8792a8, 2, 1.2),
-        textSprite('toward Andromeda', '#8792a8', fontDisplay, [and.x * 60, and.y * 60, 1.5], 3),
-        textSprite('Galactic bar', '#8792a8', fontDisplay, [3.5, 13, 1.6], 2.6),
-    );
+    // bearings.add(
+        // new THREE.ArrowHelper(and, and.clone().multiplyScalar(47), 8, 0x8792a8, 2, 1.2),
+        // textSprite('toward Andromeda', '#8792a8', fontDisplay, [and.x * 60, and.y * 60, 1.5], 3),
+        // textSprite('Galactic bar', '#8792a8', fontDisplay, [3.5, 13, 1.6], 2.6),
+    // );
     new THREE.TextureLoader().load('/galaxy/territories.png', (tex) => {
         const plane = new THREE.Mesh(
             new THREE.PlaneGeometry(800 / PPK, 600 / PPK),
@@ -368,7 +368,7 @@ function buildWorld(fontDisplay: string, onTerritories?: () => void): Groups {
 }
 
 /** A flat colored band along a path on the plane, like a line on a transit map. */
-function ribbon(path: [number, number][], color: string, width = 0.55): THREE.Mesh {
+function ribbon(path: [number, number][], color: string, width = 0.5): THREE.Mesh {
     const position: number[] = [];
     const index: number[] = [];
     path.forEach(([x, y], i) => {
@@ -682,6 +682,8 @@ function dashedRing(r: number, color: string, opacity: number): THREE.Line {
 // The camera may not leave the galaxy: its focus stays inside the disk and it can only back off this far.
 const FOCUS_R = 38;
 const HOME: Vec3 = [44, -66, 44];
+/** How long a pick waits before it moves anything (the camera; on phones, the sheet), so a second tap can land on the same spot for a double-click. */
+export const DOUBLE_TAP_MS = 420;
 const FLAT_FOV = 4;
 /** How much farther the long top-down lens stands to frame the same area. */
 const FLAT = Math.tan((24 * Math.PI) / 180) / Math.tan(((FLAT_FOV / 2) * Math.PI) / 180);
@@ -731,8 +733,9 @@ export default function GalaxyScene({ places, selectedId, onSelect, view, layers
         camera.up.set(0, 0, 1);
         camera.position.set(...HOME);
         const controls = new OrbitControls(camera, renderer.domElement);
-        controls.enableDamping = true;
-        controls.dampingFactor = 0.08;
+        // No damping: a drag moves the map with the pointer and stops when it does (the user's call, 2026-11-30: the
+        // inertia made the map trail the finger and coast on after it)
+        controls.enableDamping = false;
         controls.minDistance = 6;
         controls.maxDistance = 150;
         // The wheel (or a pinch) zooms in on what is under it, not on the middle of the view
@@ -925,8 +928,9 @@ export default function GalaxyScene({ places, selectedId, onSelect, view, layers
         };
     }, []);
 
-    // View lock: top-down is a straight-down camera that a drag cannot move. Zooming goes
-    // to the pointer, and it still slides to a place that is picked and back on Recenter.
+    // View lock: top-down is a straight-down camera that never turns or tilts. A drag (mouse
+    // or one finger) slides the map along the plane, as on any web map (the user's ruling,
+    // 2026-11-30, reversing the 2026-11-16 one); zooming goes to the pointer.
     useEffect(() => {
         const t = three.current;
         if (!t) return;
@@ -937,7 +941,7 @@ export default function GalaxyScene({ places, selectedId, onSelect, view, layers
         const dist = camera.position.distanceTo(controls.target) / (wasTop ? FLAT : 1);
         const f = top ? FLAT : 1;
         controls.enableRotate = !top;
-        controls.enablePan = !top;
+        controls.enablePan = true;
         controls.mouseButtons.LEFT = top ? THREE.MOUSE.PAN : THREE.MOUSE.ROTATE;
         controls.touches.ONE = top ? THREE.TOUCH.PAN : THREE.TOUCH.ROTATE;
         controls.touches.TWO = top ? THREE.TOUCH.DOLLY_PAN : THREE.TOUCH.DOLLY_ROTATE;
@@ -1008,7 +1012,7 @@ export default function GalaxyScene({ places, selectedId, onSelect, view, layers
                 if (Math.min(half, half * now.camera.aspect) >= DISK_R * 0.9) return;
             }
             now.goal = new THREE.Vector3(place.pos[0], place.pos[1], 0);
-        }, 420);
+        }, DOUBLE_TAP_MS);
         return () => clearTimeout(timer);
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [flyToken]);
