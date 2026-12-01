@@ -4,7 +4,7 @@
 // selection, travelogue) over a diagram of the whole system, after Space Builder's
 // system console.
 
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
     COMPOSITIONS, STAR_TYPES, ZONES,
     bodyColor, componentsOf, describeSize, fmtNum, gravityG, habAU, habitability, hostOf, isSlot, isStarry, lumOf, massEarths, massOf, orbitAU, primaryOf, regionLabel, sectorOf, unitOf, yearDays, zoneOf,
@@ -57,6 +57,8 @@ const ZOOM_REST_MS = 300;
 
 /** At this width or under (a phone, the same breakpoint as the stylesheet's) the diagram is drawn in line: see `inline` in `SystemDiagram`. */
 const INLINE_MAX_W = 760;
+/** How much of the view the phone's open sheet may cover (`.sysPanels`'s max-height in galaxy.module.scss): the sheet starts open only when the drawing clears that. */
+const SHEET_SHARE = 0.55;
 
 const MAX_ZOOM = 6;
 /** Seconds the drawing takes over one year of a planet a year of 365 days out; other years go by the square root. */
@@ -64,13 +66,14 @@ const YEAR_SECONDS = 40;
 /** Seconds a moon as far out as Luna takes to go round. */
 const MONTH_SECONDS = 8;
 
-function SystemDiagram({ place, selBodyId, onSelect, onEdit, onAdd, moving, onMoving }: { place: Place; selBodyId: number | null; onSelect: (id: number | null) => void; onEdit: (id: number) => void; onAdd?: (slot?: PlanetSlot) => void; /** Bodies travel round their orbits. */ moving: boolean; onMoving: (on: boolean) => void }) {
+function SystemDiagram({ place, selBodyId, onSelect, onEdit, onAdd, onBack, onFits, moving, onMoving }: { place: Place; selBodyId: number | null; onSelect: (id: number | null) => void; onEdit: (id: number) => void; onAdd?: (slot?: PlanetSlot) => void; /** Back to the galaxy. */ onBack: () => void; /** In line: whether the whole drawing clears the open sheet, reported whenever that changes. */ onFits: (fits: boolean) => void; /** Bodies travel round their orbits. */ moving: boolean; onMoving: (on: boolean) => void }) {
     const hostRef = useRef<HTMLDivElement>(null);
     const svgRef = useRef<SVGSVGElement>(null);
-    const [box, setBox] = useState({ w: 1000, h: 700 });
+    // `measured`: false until the first real size is in, so nothing is decided from the placeholder size
+    const [box, setBox] = useState({ w: 1000, h: 700, measured: false });
     useEffect(() => {
         const host = hostRef.current!;
-        const ro = new ResizeObserver(() => setBox({ w: Math.max(320, host.clientWidth), h: Math.max(320, host.clientHeight) }));
+        const ro = new ResizeObserver(() => setBox({ w: Math.max(320, host.clientWidth), h: Math.max(320, host.clientHeight), measured: true }));
         ro.observe(host);
         return () => ro.disconnect();
     }, []);
@@ -291,6 +294,16 @@ function SystemDiagram({ place, selBodyId, onSelect, onEdit, onAdd, moving, onMo
         ring.px = Math.max(2.5, Math.min(ring.px, gap * PLANET_FILL));
     });
     const addR = last ? Math.min(maxR, last.r + last.reach / over + 28) : base + 60;
+    // In line the star sits on the top edge and only the lower half shows. A system with nothing round its primary yet
+    // (Sagittarius A) is moved down instead, so its star, the star's outline and the "+ add a planet" ring show whole.
+    // That ring is always the same distance out from the star's edge (`base + 60`), so this follows from the star's
+    // size alone (signed out there is no ring: the star and its glow)
+    if (inline && rings.length === 0) c.y = (onAdd ? addR : starPx + STAR_GLOW) + 16;
+    // In line: does the whole drawing (its "+ add a planet" label included) clear the top of the open sheet?
+    const fits = !inline || c.y + (onAdd ? addR + 22 : last ? last.r + last.reach / over : base + 40) <= Hh * (1 - SHEET_SHARE);
+    useEffect(() => {
+        if (box.measured) onFits(fits);
+    }, [box.measured, fits, onFits]);
     // Where a distance from the star falls in the drawing: along the rings' own spacing, then on outward.
     const auToPx = (au: number) => {
         const at = Math.log(au + 1);
@@ -343,6 +356,9 @@ function SystemDiagram({ place, selBodyId, onSelect, onEdit, onAdd, moving, onMo
 
     return (
         <div ref={hostRef} className={styles.sysDiagram}>
+            <button type='button' className={cx(styles.iconBtn, styles.sysBack)} onClick={onBack} title='Back to the galaxy' aria-label='Back to the galaxy'>
+                <svg width='14' height='14' viewBox='0 0 14 14' fill='none' stroke='currentColor' strokeWidth='2' aria-hidden><path d='M13 7H2M7 2L2 7l5 5' /></svg>
+            </button>
             <svg
                 ref={svgRef}
                 viewBox={`0 0 ${W} ${Hh}`}
@@ -754,8 +770,30 @@ function Telemetry({ place, body }: { place: Place; body: Body }) {
 // ---------- The view ----------
 export default function SystemView({ store, place, onAdd }: { store: Store; place: Place; onAdd: (slot?: PlanetSlot, kind?: CreateKind) => void }) {
     const [editing, setEditing] = useState(false);
-    // Phones: the panels are one sheet over the foot of the diagram, folded down to its crumbs until asked for
+    // Phones: the panels are one sheet over the foot of the diagram. It starts open when the drawing clears it and folded
+    // down to its crumbs when the drawing would be hidden behind it (the user's ruling, 2026-11-30); decided once per
+    // system, on the diagram's first report (`onFits`), and never again once the member has opened or folded it
     const [sheet, setSheet] = useState(false);
+    const sheetDecided = useRef<number | null>(null);
+    // Phones: a body tapped (or double-tapped) in the diagram scrolls the sheet to its details, the second card, which is
+    // what the tap asked for; picking from the body list leaves the list where it is. `focusAsk` counts the requests.
+    const panelsRef = useRef<HTMLElement>(null);
+    const crumbsRef = useRef<HTMLElement>(null);
+    const detailsRef = useRef<HTMLDivElement>(null);
+    const [focusAsk, setFocusAsk] = useState(0);
+    useEffect(() => {
+        const panels = panelsRef.current;
+        // The card is `display: contents` on a phone, so it has no box of its own: its section is what is measured
+        const section = detailsRef.current?.firstElementChild as HTMLElement | null | undefined;
+        if (!focusAsk || !panels || !section || !window.matchMedia('(max-width: 760px)').matches) return;
+        // Under the crumbs, which stay at the top of the sheet
+        panels.scrollTo({ top: section.offsetTop - (crumbsRef.current?.offsetHeight ?? 0), behavior: 'auto' });
+    }, [focusAsk]);
+    const onFits = useCallback((fits: boolean) => {
+        if (sheetDecided.current === place.id) return;
+        sheetDecided.current = place.id;
+        setSheet(fits);
+    }, [place.id]);
     const body = store.selBody;
     const root = primaryOf(place);
     const mine = store.canEdit(place);
@@ -790,10 +828,11 @@ export default function SystemView({ store, place, onAdd }: { store: Store; plac
 
     return (
         <div className={styles.sys}>
-            <SystemDiagram place={place} selBodyId={body?.id ?? null} onSelect={(id) => (setEditing(false), store.select(place.id, id))} onEdit={(id) => (store.select(place.id, id), setEditing(mine), setSheet(true))} onAdd={mine ? addPlanet : undefined} moving={store.motion} onMoving={store.setMotion} />
-            <aside className={cx(styles.sysPanels, !sheet && styles.sysShut)}>
-              <div className={cx('pixel-panel', styles.sysCard)}>
-                <nav className={styles.crumbs} aria-label='Where you are'>
+            {/* Picking a body opens the phone's sheet on its details (the user's ruling, 2026-11-30); picking nothing leaves the sheet as it is */}
+            <SystemDiagram place={place} selBodyId={body?.id ?? null} onSelect={(id) => (setEditing(false), store.select(place.id, id), id !== null && (setSheet(true), setFocusAsk((n) => n + 1)))} onEdit={(id) => (store.select(place.id, id), setEditing(mine), setSheet(true), setFocusAsk((n) => n + 1))} onAdd={mine ? addPlanet : undefined} onBack={store.closeSystem} onFits={onFits} moving={store.motion} onMoving={store.setMotion} />
+            <aside ref={panelsRef} className={cx(styles.sysPanels, styles.fade, !sheet && styles.sysShut)}>
+              <div className={cx('pixel-panel', styles.sysCard, styles.fade)}>
+                <nav ref={crumbsRef} className={styles.crumbs} aria-label='Where you are'>
                     <button type='button' onClick={store.closeSystem}>Galaxy</button>
                     <span aria-hidden>&gt;</span>
                     {body ? <button type='button' onClick={() => store.select(place.id)}>{placeTitle(place)}</button> : <b>{placeTitle(place)}</b>}
@@ -823,7 +862,7 @@ export default function SystemView({ store, place, onAdd }: { store: Store; plac
                 </section>
               </div>
 
-              <div className={cx('pixel-panel', styles.sysCard)}>
+              <div ref={detailsRef} className={cx('pixel-panel', styles.sysCard, styles.fade)}>
                 {body ? (
                     <section className={styles.sysSection}>
                         <header className={styles.detailHead}>

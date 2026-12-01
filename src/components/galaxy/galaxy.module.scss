@@ -1435,6 +1435,14 @@ button.fieldReadout {
     bottom: 14px;
 }
 
+// Back to the galaxy: top left, right of the floating panels (on a phone, where the panels are a sheet at the foot, in the corner)
+.sysBack {
+    position: absolute;
+    top: 12px;
+    left: calc(min(380px, 100vw - 24px) + 24px);
+    z-index: 1;
+}
+
 .sysLegend {
     position: absolute;
     top: 12px;
@@ -1561,7 +1569,7 @@ button.fieldReadout {
     .crumbs .sysToggle {
         display: flex;
         flex: 1;
-        justify-content: center;
+        justify-content: end;
         align-items: center;
         min-width: 44px;
         min-height: 28px;
@@ -1585,6 +1593,11 @@ button.fieldReadout {
         bottom: auto;
     }
 
+    .sysBack {
+        top: 8px;
+        left: 8px;
+    }
+
     // Along the bottom, just over the folded sheet, clear of the "+ add a planet" label at the top of the rings
     .sysLegend {
         top: auto;
@@ -1602,6 +1615,150 @@ button.fieldReadout {
 
     .viewBtns {
         width: unset;
+    }
+}
+
+// ---------- Scroll fades ----------
+// A scrolling sheet or panel (`.fade`) fades into its own background at an edge that has more past
+// it: strips of the panel's color over the content, at the top and the bottom of what shows. CSS
+// only: their opacity is a scroll-driven animation (`animation-timeline: scroll()`, the nearest
+// scrolling box), so the browser moves them with the scroll itself and no script runs. Where nothing
+// overflows the timeline is inactive and they keep their base opacity, 0. Where a sticky header or
+// footer holds the edge, the strip hangs off it instead (the crumbs, the rows of buttons below).
+// A browser without scroll-driven animations shows no fades.
+$fade: 28px;
+
+@keyframes fadeShow {
+    from {
+        opacity: 0;
+    }
+    to {
+        opacity: 1;
+    }
+}
+
+@keyframes fadeHide {
+    from {
+        opacity: 1;
+    }
+    to {
+        opacity: 0;
+    }
+}
+
+// The animation, as longhands: the shorthand would reset the timeline, and a scroll timeline wants
+// the duration `auto` (1ms first for a browser that cannot read it)
+@mixin scroll-fade($name, $range) {
+    opacity: 0;
+    pointer-events: none;
+    animation-name: $name;
+    animation-duration: 1ms;
+    animation-duration: auto;
+    animation-timing-function: linear;
+    animation-fill-mode: both;
+    animation-timeline: scroll();
+    animation-range: $range;
+}
+
+// The top strip fades in over the first $fade of scroll, the bottom one out over the last $fade
+@mixin fade-top {
+    background: linear-gradient(var(--surface), transparent);
+    @include scroll-fade(fadeShow, 0px $fade);
+}
+
+@mixin fade-bottom {
+    background: linear-gradient(transparent, var(--surface));
+    @include scroll-fade(fadeHide, calc(100% - #{$fade}) 100%);
+}
+
+// Sticky strips in the panel's own flow, taking no room: a negative margin cancels each one's
+// height and the flex gap after (or before) it, and another the panel's side padding, so they span
+// the whole width (--fade-gap and --fade-pad, set on the panels that have either)
+.fade::before,
+.fade::after {
+    content: '';
+    display: block;
+    flex: none;
+    position: sticky;
+    height: $fade;
+    margin-inline: calc(-1 * var(--fade-pad, 0px));
+}
+
+.fade::before {
+    top: 0;
+    z-index: 3;
+    margin-bottom: calc(-1 * (#{$fade} + var(--fade-gap, 0px)));
+    @include fade-top;
+}
+
+// Under a sticky row of buttons (z-index 1), which carries its own strip while it holds the edge
+.fade::after {
+    bottom: 0;
+    z-index: 0;
+    margin-top: calc(-1 * (#{$fade} + var(--fade-gap, 0px)));
+    @include fade-bottom;
+}
+
+.cSheet {
+    --fade-pad: 12px;
+    --fade-gap: 10px;
+}
+
+.cSearch {
+    --fade-pad: 8px;
+    --fade-gap: 6px;
+}
+
+// The crumbs stay at the top of the system panel as it scrolls: its top strip hangs under them
+.crumbs {
+    z-index: 2;
+
+    &::after {
+        content: '';
+        position: absolute;
+        top: 100%;
+        left: 0;
+        right: 0;
+        height: $fade;
+        @include fade-top;
+    }
+}
+
+// The rows of buttons that hold the foot of a panel: its bottom strip sits over them
+.sheetActions::before,
+.sysAdd::before {
+    content: '';
+    position: absolute;
+    bottom: 100%;
+    left: 0;
+    right: 0;
+    height: $fade;
+    @include fade-bottom;
+}
+
+// Wide: each card of the system view scrolls, the first under its crumbs. Phones: the cards are one
+// sheet (`.sysPanels`), under the crumbs, and the bodies' add buttons are not its foot
+.sysPanels::before,
+.sysPanels::after,
+.sysCard:has(> .crumbs)::before {
+    display: none;
+}
+
+@media (max-width: 760px) {
+    .sysPanels::after {
+        display: block;
+    }
+
+    .sysCard::before,
+    .sysCard::after,
+    .sysAdd::before {
+        display: none;
+    }
+
+    // Folded to its crumbs, the sheet has nothing to scroll (the crumbs' strip alone overflows it)
+    .sysShut::after,
+    .sysShut .crumbs::after {
+        display: none;
     }
 }
 

@@ -7,7 +7,7 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { OCTS, REGIONS, regionAt, regionLabel, starOf } from './data';
 import type { Address, ApiPlace, Body, Place, RegionKey, Vec3 } from './data';
-import GalaxyScene from './GalaxyScene';
+import GalaxyScene, { DOUBLE_TAP_MS } from './GalaxyScene';
 import type { Layers } from './GalaxyScene';
 import { BodyIcon, CreateFlow, LandmarkIcon, PairFlow, SelectionDetail, placeTitle } from './parts';
 import type { CreateKind, PlanetSlot } from './parts';
@@ -119,7 +119,7 @@ function SkySlider({ store }: { store: Store }) {
 export function ViewSettings({ store }: { store: Store }) {
     const [open, setOpen] = useState(true);
     return (
-        <section className={cx('pixel-panel', styles.viewPanel)} aria-label='View settings'>
+        <section className={cx('pixel-panel', styles.viewPanel, styles.fade)} aria-label='View settings'>
             <button type='button' className={styles.viewPanelHead} onClick={() => setOpen(!open)} aria-expanded={open}>
                 <span className='pixel-label'>Layers</span>
                 <span aria-hidden>{open ? '▾' : '▸'}</span>
@@ -201,6 +201,22 @@ export default function MapApp({ places, start }: { places: ApiPlace[]; /** What
     const groups = HIT_GROUPS.map(([key, title]) => ({ title, hits: found.filter((h) => h.group === key) })).filter((g) => g.hits.length > 0);
     const place = store.selPlace;
     const inSystem = store.level === 'system' && place?.kind === 'system';
+    // Phones: the sheet waits out the double-tap interval before it opens on a new pick, as the camera does, so it
+    // cannot cover a marker low on the screen before the second tap lands on it. Closing is immediate.
+    const placeId = place?.id ?? null;
+    const [waited, setWaited] = useState<number | null>(null);
+    // A new pick (or none) starts the wait again, even for the place picked last
+    const [pickedId, setPickedId] = useState(placeId);
+    if (pickedId !== placeId) {
+        setPickedId(placeId);
+        setWaited(null);
+    }
+    useEffect(() => {
+        if (placeId === null || !narrow) return;
+        const timer = setTimeout(() => setWaited(placeId), DOUBLE_TAP_MS);
+        return () => clearTimeout(timer);
+    }, [placeId, narrow]);
+    const sheetOpen = placeId !== null && (!narrow || waited === placeId);
 
     const settingsOpen = settingsFor === (place?.id ?? 0);
     // The same plain button the system view adds with; a phone has room for fewer words
@@ -243,7 +259,7 @@ export default function MapApp({ places, start }: { places: ApiPlace[]; /** What
             {!inSystem && (
                 <>
                     <div className={styles.cLeft}>
-                        <div className={cx('pixel-panel', styles.cSearch)}>
+                        <div className={cx('pixel-panel', styles.cSearch, styles.fade)}>
                             <input className={styles.search} value={query} onChange={(e) => (setQuery(e.target.value), setRegion(null))} placeholder='Search the galaxy' aria-label='Search the galaxy' />
                             <div className={styles.chips}>
                                 {(Object.keys(REGIONS) as RegionKey[]).map((key) => (
@@ -283,13 +299,13 @@ export default function MapApp({ places, start }: { places: ApiPlace[]; /** What
                             </div>
                         )}
                         {narrow && !store.placing && settingsOpen && (
-                            <section className={cx('pixel-panel', styles.viewPanel)} aria-label='View settings'>
+                            <section className={cx('pixel-panel', styles.viewPanel, styles.fade)} aria-label='View settings'>
                                 <LayerList store={store} />
                                 {!store.still && <div className={styles.viewPanelView}><SkySlider store={store} /></div>}
                             </section>
                         )}
-                        {place && !store.placing && (
-                            <aside className={cx('pixel-panel', styles.cSheet)}>
+                        {place && sheetOpen && !store.placing && (
+                            <aside className={cx('pixel-panel', styles.cSheet, styles.fade)}>
                                 <button type='button' className={styles.close} onClick={() => store.select(null)} aria-label='Close'>x</button>
                                 <SelectionDetail store={store} />
                             </aside>
