@@ -3,11 +3,12 @@
 // Pieces of the galaxy map shared by the galaxy level and the system view: the "no
 // raw numbers" inputs, the detail blocks for a selection, and the add wizard.
 
-import { useId, useState } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import RichText from '@/components/RichText';
 import WikiLink from '@/components/WikiLink';
 import { decodeEntities } from '@/lib/html';
+import { seasonOrder } from '@/lib/seasons';
 import { isValidSlug } from '@/lib/slug';
 import {
     BELT_TYPES, BELT_WIDTH_RANGE, PAIR_PLANET_RANGE, PAIR_PLANET_REFS, PAIR_STAR_RANGE, PAIR_STAR_REFS, BELT_WIDTH_REFS, COMPOSITIONS, LANDMARK_CATEGORIES, MOON_ORBIT_REFS, ORBIT_RANGE, ORBIT_REFS, REGIONS, RING_WIDTH_RANGE, RING_WIDTH_REFS, SIZE_RANGE, SIZE_REFS, STAR_TYPES, ZONES,
@@ -100,6 +101,28 @@ function ScaleInput({ label, value, onChange, refs, range, readout, starType, si
           }).join(', ')})`
         : undefined;
     const nudge = (by: number) => onChange(fromT(Math.max(0, Math.min(1, t + by)), range));
+    // A reference label that would run into another (labels start at their tick and run right) keeps its tick and loses its
+    // text, which still shows on hover. Measured, so it holds at any width. The leftmost wins, except that a minor label
+    // (the Roche limit) shows only where it touches none of the others
+    const ruler = useRef<HTMLDivElement>(null);
+    useLayoutEffect(() => {
+        const el = ruler.current;
+        if (!el) return;
+        const declutter = () => {
+            const all = [...el.querySelectorAll<HTMLElement>('[data-ref]')].sort((a, b) => a.offsetLeft - b.offsetLeft);
+            const shown: HTMLElement[] = [];
+            const clear = (label: HTMLElement) => shown.every((o) => label.offsetLeft + label.offsetWidth + 6 <= o.offsetLeft || o.offsetLeft + o.offsetWidth + 6 <= label.offsetLeft);
+            for (const label of [...all.filter((l) => !l.hasAttribute('data-minor')), ...all.filter((l) => l.hasAttribute('data-minor'))]) {
+                const crowded = !clear(label);
+                label.toggleAttribute('data-crowded', crowded);
+                if (!crowded) shown.push(label);
+            }
+        };
+        declutter();
+        const watch = new ResizeObserver(declutter);
+        watch.observe(el);
+        return () => watch.disconnect();
+    });
 
     return (
         <div className={styles.field}>
@@ -118,6 +141,7 @@ function ScaleInput({ label, value, onChange, refs, range, readout, starType, si
                 </div>
             ) : (
                 <div
+                    ref={ruler}
                     className={styles.ruler}
                     style={{ background: bands }}
                     onClick={(e) => {
@@ -134,7 +158,7 @@ function ScaleInput({ label, value, onChange, refs, range, readout, starType, si
                     tabIndex={0}
                 >
                     {refs.map((r) => (
-                        <span key={r.key} className={styles.rulerRef} style={{ left: `${toT(r.value, range) * 100}%` }}>{r.label.replace('the ', '')}</span>
+                        <span key={r.key} data-ref data-minor={r.minor || undefined} className={styles.rulerRef} style={{ left: `${toT(r.value, range) * 100}%` }} title={r.label.replace('the ', '')}>{r.label.replace('the ', '')}</span>
                     ))}
                     <b style={{ left: `${t * 100}%` }} />
                 </div>
@@ -314,15 +338,19 @@ export function BodyFields({ kind, draft, onChange, starType, system, selfId, pl
             </>
         );
     }
-    // One of a pair of planets is measured in km from the pair's center, like a moon
-    const orbitsStar = kind === 'planet' && (!primary || isStarry(primary));
+    // A planet, or a station round a star or pair of stars, is measured in AU. One of a pair of planets is measured in km
+    // from the pair's center, like a moon, over the same range the pair was made with (it has no planet to clear)
+    const orbitsStar = (kind === 'planet' && (!primary || isStarry(primary))) || (kind === 'station' && !!primary && isStarry(primary));
+    const pairPlanet = kind === 'planet' && !orbitsStar;
     const zone = zoneOf(draft.orbit, starType);
     // A moon cannot orbit inside its planet's Roche limit, nor a station inside the planet
-    const satRange = satelliteRange(kind, planet, draft.type);
-    const satRefs = [
-        ...(planet && kind === 'moon' ? [{ key: 'roche', label: 'Roche limit', value: satRange[0] }] : []),
-        ...MOON_ORBIT_REFS.filter((r) => r.value > satRange[0] * 1.15 && r.value <= satRange[1]),
-    ];
+    const satRange = pairPlanet ? PAIR_PLANET_RANGE : satelliteRange(kind, planet, draft.type);
+    const satRefs = pairPlanet
+        ? PAIR_PLANET_REFS
+        : [
+              ...(planet && kind === 'moon' ? [{ key: 'roche', label: 'Roche limit', value: satRange[0], minor: true }] : []),
+              ...MOON_ORBIT_REFS.filter((r) => r.value > satRange[0] * 1.15 && r.value <= satRange[1]),
+          ];
     const satOrbit = Math.max(draft.orbit, satRange[0]);
     return (
         <>
@@ -331,7 +359,7 @@ export function BodyFields({ kind, draft, onChange, starType, system, selfId, pl
                     <div className={styles.fieldHead}><span className='pixel-label'>Type</span></div>
                     <div className={styles.chips}>
                         {Object.entries(COMPOSITIONS).filter(([key]) => key !== 'artificial').map(([key, comp]) => (
-                            <button key={key} type='button' className={cx(styles.chip, draft.type === key && styles.chipOn)} style={{ '--chip': comp.color } as React.CSSProperties} onClick={() => onChange({ type: key })}>
+                            <button key={key} type='button' className={cx(styles.chip, draft.type === key && styles.chipOn)} style={{ '--chip': comp.color } as React.CSSProperties} onClick={() => onChange(kind === 'moon' && planet ? { type: key, orbit: Math.max(draft.orbit, satelliteRange(kind, planet, key)[0]) } : { type: key })}>
                                 <i className={styles.chipDot} />{comp.label}
                             </button>
                         ))}
@@ -373,7 +401,7 @@ export function BodyFields({ kind, draft, onChange, starType, system, selfId, pl
                     readout={`${fmtNum(satOrbit)} km`}
                 />
             )}
-            {orbitsStar && <PlanetNumber draft={draft} onChange={onChange} system={system} selfId={selfId} host={primary} />}
+            {orbitsStar && kind === 'planet' && <PlanetNumber draft={draft} onChange={onChange} system={system} selfId={selfId} host={primary} />}
             {kind === 'station' && <StationBuilt key={selfId ?? 'new'} draft={draft} onChange={onChange} prefix={primary?.gu || (primary && isStarry(primary) && !primary.unnamed ? primary.name : undefined) || planet?.gu || undefined} />}
         </>
     );
@@ -462,7 +490,17 @@ export function TextFields({ store, place, body }: { store: Store; place: Place;
 export function Travelogue({ store, place, body }: { store: Store; place: Place; body: Body | null }) {
     const [adding, setAdding] = useState(false);
     const rows = body ? body.travelogue.map((tag) => ({ tag, via: '' })) : [...place.travelogue.map((tag) => ({ tag, via: '' })), ...place.bodies.flatMap((b) => b.travelogue.map((tag) => ({ tag, via: b.name })))];
-    rows.sort((a, b) => (a.tag.episode?.seasonTitle ?? '').localeCompare(b.tag.episode?.seasonTitle ?? '') || (a.tag.episode?.episode_no ?? 0) - (b.tag.episode?.episode_no ?? 0));
+    rows.sort((a, b) => {
+        const [x, y] = [seasonOrder(a.tag.episode?.seasonTitle), seasonOrder(b.tag.episode?.seasonTitle)];
+        return x[0] - y[0] || x[1].localeCompare(y[1]) || (a.tag.episode?.episode_no ?? 0) - (b.tag.episode?.episode_no ?? 0);
+    });
+    // A reconstructed episode shows as R1..Rn, which takes its whole season: the picker's episode list has that
+    const reconstructed = rows.some(({ tag }) => tag.episode?.reconstructed);
+    useEffect(() => {
+        if (reconstructed) store.loadEpisodes();
+        // Once per change, not per render: `store` is a new object every render, and a failed load would ask again each time
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [reconstructed]);
     const user = store.user;
     if (rows.length === 0 && !user) return null;
     const here = body ? body.travelogue : place.travelogue;
@@ -477,7 +515,7 @@ export function Travelogue({ store, place, body }: { store: Store; place: Place;
                                 <span>
                                     {tag.episode ? (
                                         <Link href={`/archives/${tag.episode.seasonSlug}/${tag.episode.slug}`}>
-                                            {tag.episode.seasonTitle} episode {tag.episode.episode_no}, {tag.episode.title}
+                                            {store.episodes?.find((e) => e.slug === tag.episode!.slug)?.label ?? `${tag.episode.seasonTitle} ${tag.episode.reconstructed ? 'reconstructed episode' : `episode ${tag.episode.episode_no}`}, ${tag.episode.title}`}
                                         </Link>
                                     ) : (
                                         <span className={styles.muted}>{tag.episodeSlug}</span>
@@ -906,10 +944,10 @@ export function SelectionDetail({ store }: { store: Store }) {
                     </header>
                     {!(editing && mine) && <Writeup of={body} />}
                     {editing && mine ? (
-                      <>
-                        <TextFields key={body.id} store={store} place={place} body={body} />
-                        <BodyFields kind={body.kind} draft={body} starType={hostOf(place.bodies, body) ?? 'sunlike'} system={place} selfId={body.id} planet={place.bodies.find((b) => b.id === body.parentId && isSlot(b))} primary={place.bodies.find((b) => b.id === body.parentId)} onChange={(patch) => store.updateBody(place.id, body.id, patch)} />
-                      </>
+                        <>
+                            <TextFields key={body.id} store={store} place={place} body={body} />
+                            <BodyFields kind={body.kind} draft={body} starType={hostOf(place.bodies, body) ?? 'sunlike'} system={place} selfId={body.id} planet={place.bodies.find((b) => b.id === body.parentId && isSlot(b))} primary={place.bodies.find((b) => b.id === body.parentId)} onChange={(patch) => store.updateBody(place.id, body.id, patch)} />
+                        </>
                     ) : (
                         <BodyFacts place={place} body={body} />
                     )}
@@ -1125,8 +1163,8 @@ export function CreateFlow({ store, onDone, slot, at: spot, kind: asked }: { sto
     // A belt circles the body that is picked, or else the open system's primary
     const canCircle = (b: Body) => isStarry(b) || isSlot(b) || b.kind === 'moon';
     const ctxPrimary = sel && canCircle(sel) ? sel : ctxSystem ? (primaryOf(ctxSystem) ?? null) : null;
-    // Opened from a system with nothing picked ("+ Add"): no kind is chosen for the member
-    const [kind, setKind] = useState<Exclude<CreateKind, 'pair'> | null>(asked ?? (ctxPlanet ? 'moon' : ctxSystem ? (sel ? 'planet' : null) : 'system'));
+    // Opened from a gap ring: that planet. From a system with nothing picked ("+ Add"): no kind is chosen for the member
+    const [kind, setKind] = useState<Exclude<CreateKind, 'pair'> | null>(asked ?? (slot ? 'planet' : ctxPlanet ? 'moon' : ctxSystem ? (sel ? 'planet' : null) : 'system'));
     const [name, setName] = useState('');
     // Where it goes, kept as two choices because systems and bodies are numbered separately (a system and a body can
     // share a number, so one choice read as the other picks the wrong thing): a planet's system ('new' = a planet
@@ -1164,8 +1202,17 @@ export function CreateFlow({ store, onDone, slot, at: spot, kind: asked }: { sto
     const hostLight: string | Host = kind === 'planet' ? (parentSystem ? (hostOf(parentSystem.bodies, planetHost) ?? 'sunlike') : starType) : 'sunlike';
     // A planet of a known star, a moon, a belt or a companion star may go by its designation alone
     const nameOptional = (kind === 'planet' && !!parentSystem) || (kind === 'moon' && !!parentPlanet) || (kind === 'belt' && !!parentPrimary) || (kind === 'companion' && !!parentHost);
-    const canSave =
-        !saving && (name.trim() !== '' || nameOptional) && (!needsWhere || where !== null) && (!isSatellite || !!parentPlanet) && (kind !== 'belt' || !!parentPrimary) && (kind !== 'companion' || !!parentHost);
+    // Everything Done needs but the step-3 details; the "Where does it go?" page waits for it too
+    const placed =
+        (name.trim() !== '' || nameOptional) && (!needsWhere || where !== null) && (!isSatellite || !!parentPlanet) && (kind !== 'belt' || !!parentPrimary) && (kind !== 'companion' || !!parentHost);
+    const canSave = !saving && placed;
+
+    // What lights a planet of the chosen system (`hostLight` is worked out for the kind already picked, which may not be a planet)
+    const planetLight = (): string | Host => {
+        const sys = systems.find((p) => p.id === systemId);
+        if (!sys) return starType;
+        return hostOf(sys.bodies, sys.bodies.filter(isStarry).find((b) => b.id === hostId) ?? primaryOf(sys)) ?? 'sunlike';
+    };
 
     const pickKind = (k: Exclude<CreateKind, 'pair'>) => {
         setKind(k);
@@ -1180,7 +1227,7 @@ export function CreateFlow({ store, onDone, slot, at: spot, kind: asked }: { sto
             setDraft({ type: 'red_dwarf', radiusKm: 0, orbit: 40 });
         } else if (k === 'moon') setDraft({ type: 'rocky', radiusKm: 1737, orbit: 384400 });
         else if (k === 'station') setDraft({ type: 'artificial', radiusKm: 473, orbit: 42000 });
-        else setDraft({ type: 'rocky', radiusKm: 6371, orbit: habAU(hostLight) * 1.1 });
+        else setDraft({ type: 'rocky', radiusKm: 6371, orbit: habAU(planetLight()) * 1.1, ...slot });
         if (k === 'moon' || k === 'station') setBodyId(ctxPlanet?.id ?? firstHere(planets)?.b.id ?? null);
     };
 
@@ -1256,10 +1303,21 @@ export function CreateFlow({ store, onDone, slot, at: spot, kind: asked }: { sto
         </p>
     );
 
+    // Started from inside a system (or on a planet or star): where it goes is already known.
+    const whereKnown =
+        (kind === 'planet' && !!ctxSystem && parentSystem?.id === ctxSystem.id) ||
+        (isSatellite && !!ctxPlanet && parentPlanet?.b.id === ctxPlanet.id) ||
+        (kind === 'belt' && !!ctxPrimary && parentPrimary?.b.id === ctxPrimary.id) ||
+        (kind === 'companion' && !!ctxSystem && parentHost?.p.id === ctxSystem.id && parentHost.b.id === (ctxHost?.id ?? primaryOf(ctxSystem)?.id));
+    // Step 1 names the designation only when where it goes is known; else it is picked next, and step 3 shows the designation
     const nameField = kind && (
         <div className={styles.field}>
             <input className={styles.nameInput} value={name} onChange={(e) => setName(e.target.value)} placeholder={`New ${CREATE_KINDS.find((k) => k.key === kind)!.label.toLowerCase()}`} aria-label='Name' maxLength={100} autoFocus />
-            {designationHint}
+            {whereKnown
+                ? designationHint
+                : name.trim() === '' && (kind === 'planet' || kind === 'moon' || kind === 'belt' || kind === 'companion') && (
+                      <p className={styles.muted}>With no name, it will be given a designation after the next step.</p>
+                  )}
         </div>
     );
 
@@ -1336,16 +1394,11 @@ export function CreateFlow({ store, onDone, slot, at: spot, kind: asked }: { sto
         </div>
     );
 
-    // Started from inside a system (or on a planet or star): where it goes is already known.
-    const whereKnown =
-        (kind === 'planet' && !!ctxSystem && parentSystem?.id === ctxSystem.id) ||
-        (isSatellite && !!ctxPlanet && parentPlanet?.b.id === ctxPlanet.id) ||
-        (kind === 'belt' && !!ctxPrimary && parentPrimary?.b.id === ctxPrimary.id) ||
-        (kind === 'companion' && !!ctxSystem && parentHost?.p.id === ctxSystem.id && parentHost.b.id === (ctxHost?.id ?? primaryOf(ctxSystem)?.id));
     const pages = [
-        { title: 'What are you adding?', body: <>{kindPicker}{nameField}</> },
-        ...(!whereKnown && (parentField || whereField) ? [{ title: 'Where does it go?', body: <>{parentField}{whereField}</> }] : []),
-        { title: 'What is it like?', body: <>{kind === 'system' ? starField : kind === 'landmark' ? categoryField : <>{hostField}{bodyFields}{designationHint}</>}</> },
+        // A planet, moon, belt or companion may go unnamed; whether it can is settled on the next page
+        { title: 'What are you adding?', ready: !!kind && (name.trim() !== '' || kind === 'planet' || kind === 'moon' || kind === 'belt' || kind === 'companion'), body: <>{kindPicker}{nameField}</> },
+        ...(!whereKnown && (parentField || whereField) ? [{ title: 'Where does it go?', ready: placed, body: <>{parentField}{whereField}</> }] : []),
+        { title: 'What is it like?', ready: true, body: <>{kind === 'system' ? starField : kind === 'landmark' ? categoryField : <>{hostField}{bodyFields}{designationHint}</>}</> },
     ];
     const at = Math.min(step, pages.length - 1);
     return (
@@ -1357,7 +1410,7 @@ export function CreateFlow({ store, onDone, slot, at: spot, kind: asked }: { sto
             <div className={styles.actions}>
                 {at > 0 && <button type='button' className={styles.btnQuiet} onClick={() => setStep(at - 1)}>Back</button>}
                 {at < pages.length - 1 ? (
-                    <button type='button' className={styles.btn} disabled={!kind || (at === 0 && name.trim() === '' && kind !== 'planet' && kind !== 'moon' && kind !== 'belt' && kind !== 'companion')} onClick={() => setStep(at + 1)}>Next</button>
+                    <button type='button' className={styles.btn} disabled={!pages[at].ready} onClick={() => setStep(at + 1)}>Next</button>
                 ) : (
                     <button type='button' className={styles.btn} disabled={!canSave} onClick={save}>{saving ? 'Saving' : 'Done'}</button>
                 )}

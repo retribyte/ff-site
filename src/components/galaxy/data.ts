@@ -18,7 +18,7 @@ export interface TravelTag {
     id: number;
     creatorId: number;
     episodeSlug: string;
-    episode: { slug: string; title: string; episode_no: number; seasonTitle: string; seasonSlug: string } | null;
+    episode: { slug: string; title: string; episode_no: number; reconstructed?: boolean; seasonTitle: string; seasonSlug: string } | null;
 }
 
 export interface Body {
@@ -643,6 +643,8 @@ export interface Ref {
     key: string;
     label: string;
     value: number;
+    /** On a crowded scale its name is the first to go (the tick stays): the Roche limit, a term members do not care about. */
+    minor?: boolean;
 }
 
 /** Radius references, km. */

@@ -111,35 +111,37 @@ export function useGalaxyStore(initial: ApiPlace[], start: Address) {
     const placeCb = useRef<((pos: Vec3) => void) | null>(null);
     // Slider edits to a body are sent once the member stops dragging
     const pending = useRef(new Map<number, { patch: BodyPatch; timer: ReturnType<typeof setTimeout> }>());
+    // Edits sent and not answered yet: a fresh copy of the place may predate them
+    const inflight = useRef(new Map<number, BodyPatch>());
 
     useEffect(() => {
         void loadTerritories().then(() => setReady(true));
         // The view settings as this browser last left them (after the first paint, which the server drew without them)
         queueMicrotask(() => {
-        let saved: Partial<{ view: unknown; layers: unknown; sky: unknown; motion: unknown }> = {};
-        try {
-            saved = JSON.parse(localStorage.getItem(VIEW_KEY) ?? '{}') ?? {};
-        } catch {
-            // Unreadable or blocked storage: the defaults stand
-        }
-        // Phones and other touch-first devices start in the cheaper flat view.
-        if (saved.view === 'tilt' || saved.view === 'top') setView(saved.view);
-        else if (window.matchMedia('(pointer: coarse), (max-width: 700px)').matches) setView('top');
-        const kept = saved.layers;
-        if (kept && typeof kept === 'object') {
-            setLayers((now) => {
-                const next = { ...now };
-                for (const key of Object.keys(now) as (keyof Layers)[]) {
-                    const on = (kept as Record<string, unknown>)[key];
-                    if (typeof on === 'boolean') next[key] = on;
-                }
-                return next;
-            });
-        }
-        if (typeof saved.sky === 'number' && saved.sky >= 0 && saved.sky <= 1) setSky(saved.sky);
-        if (typeof saved.motion === 'boolean') setMotion(saved.motion);
-        else if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) setMotion(false);
-        setRestored(true);
+            let saved: Partial<{ view: unknown; layers: unknown; sky: unknown; motion: unknown }> = {};
+            try {
+                saved = JSON.parse(localStorage.getItem(VIEW_KEY) ?? '{}') ?? {};
+            } catch {
+                // Unreadable or blocked storage: the defaults stand
+            }
+            // Phones and other touch-first devices start in the cheaper flat view.
+            if (saved.view === 'tilt' || saved.view === 'top') setView(saved.view);
+            else if (window.matchMedia('(pointer: coarse), (max-width: 700px)').matches) setView('top');
+            const kept = saved.layers;
+            if (kept && typeof kept === 'object') {
+                setLayers((now) => {
+                    const next = { ...now };
+                    for (const key of Object.keys(now) as (keyof Layers)[]) {
+                        const on = (kept as Record<string, unknown>)[key];
+                        if (typeof on === 'boolean') next[key] = on;
+                    }
+                    return next;
+                });
+            }
+            if (typeof saved.sky === 'number' && saved.sky >= 0 && saved.sky <= 1) setSky(saved.sky);
+            if (typeof saved.motion === 'boolean') setMotion(saved.motion);
+            else if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) setMotion(false);
+            setRestored(true);
         });
     }, []);
 
@@ -191,7 +193,12 @@ export function useGalaxyStore(initial: ApiPlace[], start: Address) {
     }, []);
 
     const putPlace = (api: ApiPlace): Place => {
-        const place = fromApi(api);
+        let place = fromApi(api);
+        // Edits ff-server has not answered yet (or not been sent) stay on top of its copy
+        const unsaved = (id: number) => ({ ...inflight.current.get(id), ...pending.current.get(id)?.patch });
+        if (place.bodies.some((b) => inflight.current.has(b.id) || pending.current.has(b.id))) {
+            place = { ...place, bodies: designate(place.bodies.map((b) => ({ ...b, ...unsaved(b.id) })), systemName(place)) };
+        }
         setPlaces((all) => (all.some((p) => p.id === place.id) ? all.map((p) => (p.id === place.id ? place : p)) : [...all, place]));
         return place;
     };
@@ -214,9 +221,15 @@ export function useGalaxyStore(initial: ApiPlace[], start: Address) {
         const entry = pending.current.get(bodyId);
         if (!entry) return;
         pending.current.delete(bodyId);
-        void attempt(() => call<ApiBody>('PATCH', `/bodies/${bodyId}`, entry.patch)).then((saved) => {
-            // Refused: show what the server still has
-            if (!saved) void refreshPlace(placeId);
+        const sent = { ...inflight.current.get(bodyId), ...entry.patch };
+        inflight.current.set(bodyId, sent);
+        void attempt(() => call<ApiBody>('PATCH', `/bodies/${bodyId}`, entry.patch)).then(() => {
+            // A later send for the same body replaced the entry: that one clears it
+            if (inflight.current.get(bodyId) === sent) inflight.current.delete(bodyId);
+            // Either way, show what the server now has (edits still unsent stay on top): a refused edit goes back, and a
+            // saved one carries anything ff-server worked out from it. Not through `attempt`, whose success would clear
+            // the refusal's message before it was read
+            call<ApiPlace>('GET', `/places/${placeId}`).then(putPlace, () => undefined);
         });
     };
 

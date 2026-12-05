@@ -6,7 +6,7 @@
 import { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
-import { ANDROMEDA_DIR, DISK_R, H, MAP_ROT, N, OCTS, PPK, REGIONS, RIM_CELLS, S, regionAt, sectorOf, starOf, STAR_TYPES } from './data';
+import { DISK_R, H, MAP_ROT, N, OCTS, PPK, REGIONS, RIM_CELLS, S, regionAt, sectorOf, starOf, STAR_TYPES } from './data';
 import type { Place, Vec3 } from './data';
 import styles from './galaxy.module.scss';
 
@@ -341,7 +341,8 @@ function buildWorld(fontDisplay: string, onTerritories?: () => void): Groups {
         textSprite('Llamanian Republic', REGIONS.lr.color, fontDisplay, [-0.3, -23, 1.2], 3),
     );
     const bearings = new THREE.Group();
-    const and = new THREE.Vector3(ANDROMEDA_DIR[0], ANDROMEDA_DIR[1], 0);
+    // (import ANDROMEDA_DIR from './data' to bring these back)
+    // const and = new THREE.Vector3(ANDROMEDA_DIR[0], ANDROMEDA_DIR[1], 0);
     // bearings.add(
         // new THREE.ArrowHelper(and, and.clone().multiplyScalar(47), 8, 0x8792a8, 2, 1.2),
         // textSprite('toward Andromeda', '#8792a8', fontDisplay, [and.x * 60, and.y * 60, 1.5], 3),

@@ -902,6 +902,11 @@ button.fieldReadout {
     white-space: nowrap;
     padding-left: 3px;
     transform: none;
+
+    // Would run into the label before it: the tick stays, the text shows on hover (`ScaleInput`)
+    &[data-crowded] {
+        color: transparent;
+    }
 }
 
 .seg {

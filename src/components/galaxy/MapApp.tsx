@@ -76,32 +76,32 @@ export function ViewButtons({ store }: { store: Store }) {
 function LayerList({ store }: { store: Store }) {
     const set = (key: keyof Layers, on: boolean) => store.setLayers({ ...store.layers, [key]: on });
     return (
-                    <ul className={styles.layerList}>
-                        {/* The still picture (no WebGL) has every other layer painted in */}
-                        {LAYER_ROWS.filter((row) => !store.still || row.key === 'labels').map((row) => (
-                            <li key={row.key}>
-                                <label title={row.hint}>
-                                    <input type='checkbox' checked={store.layers[row.key]} onChange={(e) => set(row.key, e.target.checked)} />
-                                    <i className={styles.layerSwatch} style={{ background: row.swatch }} />
-                                    {row.label}
-                                </label>
-                                {row.key === 'octants' && store.layers.octants && (
-                                    <div className={styles.layerLegend}>
-                                        {OCTS.map((o) => (
-                                            <span key={o.key}><i style={{ background: o.color }} />{o.key}</span>
-                                        ))}
-                                    </div>
-                                )}
-                                {row.key === 'territories' && store.layers.territories && (
-                                    <div className={styles.layerLegend}>
-                                        {(['gu', 'ade', 'lr'] as RegionKey[]).map((key) => (
-                                            <span key={key}><i style={{ background: REGIONS[key].color }} />{key.toUpperCase()}</span>
-                                        ))}
-                                    </div>
-                                )}
-                            </li>
-                        ))}
-                    </ul>
+        <ul className={styles.layerList}>
+            {/* The still picture (no WebGL) has every other layer painted in */}
+            {LAYER_ROWS.filter((row) => !store.still || row.key === 'labels').map((row) => (
+                <li key={row.key}>
+                    <label title={row.hint}>
+                        <input type='checkbox' checked={store.layers[row.key]} onChange={(e) => set(row.key, e.target.checked)} />
+                        <i className={styles.layerSwatch} style={{ background: row.swatch }} />
+                        {row.label}
+                    </label>
+                    {row.key === 'octants' && store.layers.octants && (
+                        <div className={styles.layerLegend}>
+                            {OCTS.map((o) => (
+                                <span key={o.key}><i style={{ background: o.color }} />{o.key}</span>
+                            ))}
+                        </div>
+                    )}
+                    {row.key === 'territories' && store.layers.territories && (
+                        <div className={styles.layerLegend}>
+                            {(['gu', 'ade', 'lr'] as RegionKey[]).map((key) => (
+                                <span key={key}><i style={{ background: REGIONS[key].color }} />{key.toUpperCase()}</span>
+                            ))}
+                        </div>
+                    )}
+                </li>
+            ))}
+        </ul>
     );
 }
 
@@ -160,6 +160,7 @@ const HIT_GROUPS: [key: string, title: string][] = [
     ['moon', 'Moons'],
     ['station', 'Stations'],
     ['belt', 'Belts and rings'],
+    ['barycenter', 'Pairs'],
     ['cluster', 'Clusters'],
     ['nebula', 'Nebulae'],
     ['landmark', 'Landmarks'],
@@ -176,6 +177,18 @@ export default function MapApp({ places, start }: { places: ApiPlace[]; /** What
     const [query, setQuery] = useState('');
     const [region, setRegion] = useState<RegionKey | null>(null);
     const [creating, setCreating] = useState<Creating | null>(null);
+    // Escape closes the add wizard (and only that: the system view behind it checks for an open dialog), unless a spot is being placed
+    useEffect(() => {
+        if (!creating) return;
+        const onKey = (e: KeyboardEvent) => {
+            if (e.key !== 'Escape' || e.defaultPrevented || store.placing) return;
+            // Marked as handled, for the system view's own listener whichever of the two runs first
+            e.preventDefault();
+            setCreating(null);
+        };
+        window.addEventListener('keydown', onKey);
+        return () => window.removeEventListener('keydown', onKey);
+    }, [creating, store.placing]);
     const [narrow, setNarrow] = useState<boolean | null>(null);
     // Phones: the view settings, opened from their button; holds the selection they were opened under, so picking a place folds them away
     const [settingsFor, setSettingsFor] = useState<number | null>(null);
@@ -193,7 +206,7 @@ export default function MapApp({ places, start }: { places: ApiPlace[]; /** What
     const found: Hit[] = q
         ? store.places.flatMap((p) => [
               ...(placeTitle(p).toLowerCase().includes(q) ? [placeHit(p)] : []),
-              ...p.bodies.filter((b) => b.kind !== 'star' && (b.name.toLowerCase().includes(q) || b.gu.toLowerCase().includes(q))).map((b) => ({ p, body: b, label: b.name, sub: `in ${placeTitle(p)}`, group: b.kind })),
+              ...p.bodies.filter((b) => b.kind !== 'star' && ((!b.unnamed && b.name.toLowerCase().includes(q)) || b.gu.toLowerCase().includes(q))).map((b) => ({ p, body: b, label: b.kind === 'barycenter' ? b.gu : b.name, sub: `in ${placeTitle(p)}`, group: b.kind })),
           ])
         : region
           ? store.places.filter((p) => (p.precision === 'region' ? p.regionHint === region : regionAt(p.pos) === region)).map(placeHit)
@@ -323,7 +336,7 @@ export default function MapApp({ places, start }: { places: ApiPlace[]; /** What
             {inSystem && place && <SystemView store={store} place={place} onAdd={(slot, kind) => setCreating({ slot, kind })} />}
             {creating && (
                 <div className={cx(styles.cModalWrap, store.placing && styles.tucked)} onMouseDown={(e) => e.target === e.currentTarget && !store.placing && setCreating(null)}>
-                    <div className={cx('pixel-panel', styles.cModal)}>
+                    <div className={cx('pixel-panel', styles.cModal)} role='dialog' aria-modal='true'>
                         {creating.kind === 'pair' ? <PairFlow store={store} onDone={() => setCreating(null)} /> : <CreateFlow store={store} {...creating} kind={creating.kind} onDone={() => setCreating(null)} />}
                     </div>
                 </div>

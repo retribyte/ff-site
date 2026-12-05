@@ -803,7 +803,9 @@ export default function SystemView({ store, place, onAdd }: { store: Store; plac
 
     useEffect(() => {
         const onKey = (e: KeyboardEvent) => {
-            if (e.key === 'Escape' && !(e.target as HTMLElement).closest('input, textarea, select')) store.closeSystem();
+            // Not while the add wizard (or another dialog) is open, nor once it has closed on this key: Escape was for that
+            if (e.key !== 'Escape' || e.defaultPrevented || document.querySelector('[aria-modal="true"]')) return;
+            if (!(e.target as HTMLElement).closest('input, textarea, select')) store.closeSystem();
         };
         window.addEventListener('keydown', onKey);
         return () => window.removeEventListener('keydown', onKey);
@@ -875,10 +877,10 @@ export default function SystemView({ store, place, onAdd }: { store: Store; plac
                         </header>
                         {!(editing && mine) && <Writeup of={body} />}
                         {editing && mine ? (
-                          <>
-                            <TextFields key={body.id} store={store} place={place} body={body} />
-                            <BodyFields kind={body.kind} draft={body} starType={hostOf(place.bodies, body) ?? 'sunlike'} system={place} selfId={body.id} planet={place.bodies.find((b) => b.id === body.parentId && isSlot(b))} primary={place.bodies.find((b) => b.id === body.parentId)} onChange={(patch) => store.updateBody(place.id, body.id, patch)} />
-                          </>
+                            <>
+                                <TextFields key={body.id} store={store} place={place} body={body} />
+                                <BodyFields kind={body.kind} draft={body} starType={hostOf(place.bodies, body) ?? 'sunlike'} system={place} selfId={body.id} planet={place.bodies.find((b) => b.id === body.parentId && isSlot(b))} primary={place.bodies.find((b) => b.id === body.parentId)} onChange={(patch) => store.updateBody(place.id, body.id, patch)} />
+                            </>
                         ) : (
                             <Telemetry place={place} body={body} />
                         )}
