@@ -32,9 +32,14 @@
 @mixin fill-columns($min, $gap, $max: null) {
     $fit: round(down, (100% + #{$gap}) / (#{$min} + #{$gap}), 1);
     $columns: max(1, #{$fit});
+    $repeat: auto-fill;
     @if $max {
         $columns: clamp(1, #{$fit}, #{$max});
+        $repeat: auto-fit;
     }
+    // A browser that can't divide a length by a length drops the line after
+    // this one and keeps the plain 1fr grid
+    grid-template-columns: repeat($repeat, minmax($min, 1fr));
     grid-template-columns: repeat(auto-fill, round(down, (100% + #{$gap}) / #{$columns} - #{$gap}, 1px));
 }
 
