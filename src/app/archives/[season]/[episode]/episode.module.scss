@@ -21,7 +21,7 @@
 }
 
 .title {
-    margin: 0.2rem 0 0.5rem;
+    margin: 3px 0 0.5rem;
     @include m.glow-heading(var(--season, var(--accent)));
 }
 
@@ -36,7 +36,7 @@
     list-style: none;
     display: flex;
     flex-wrap: wrap;
-    gap: 0.2rem;
+    gap: 3px;
     margin: 0.75rem 0 0 -3px; // lines the first sprite up with the text (CastAvatar pads 3px)
     padding: 0;
 }
@@ -59,12 +59,12 @@
 .reconstructed {
     margin: 0.5rem 0 0;
     color: var(--text-muted);
-    font-size: 0.9rem;
+    font-size: 0.875rem;
 }
 
 .tag {
     @include m.card-tag(var(--code-highlight));
-    margin-right: 0.4rem;
+    margin-right: 0.375rem;
     vertical-align: middle;
 }
 
@@ -78,10 +78,10 @@
     cursor: pointer;
     margin-bottom: 0.75rem;
     color: var(--text-muted);
-    font-size: 0.9rem;
+    font-size: 0.875rem;
 
     :global(.pixel-label) {
         color: var(--season, var(--accent-soft));
-        margin-right: 0.4rem;
+        margin-right: 0.375rem;
     }
 }

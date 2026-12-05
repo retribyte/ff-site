@@ -10,6 +10,8 @@
 
 .header {
     text-align: center;
+    // .main centres it with flex, which can land on a half pixel
+    @include m.pixel-center;
 
     h1 {
         margin-bottom: 0.25rem;
@@ -28,7 +30,8 @@
 .ball {
     --type: var(--accent);
 
-    position: relative;
+    // centred by .main's flex, rounded to a whole pixel
+    @include m.pixel-center;
     width: 15rem;
     height: 15rem;
     border-radius: 50%;
@@ -83,15 +86,15 @@
 
 .pending {
     font-family: var(--font-pixel);
-    font-size: 1.75rem;
+    font-size: var(--pixel-lg);
     color: var(--text-muted);
 }
 
 .answerText {
     font-family: var(--font-pixel);
-    font-size: 0.72rem;
+    font-size: var(--pixel-sm);
     text-transform: uppercase;
-    letter-spacing: 0.05em;
+    letter-spacing: var(--pixel-track);
     line-height: 1.4;
     color: var(--type);
     text-shadow: 0 0 8px color-mix(in srgb, var(--type) 50%, transparent);
@@ -130,6 +133,8 @@
 // ── Question form ────────────────────────────────────────────────────────
 .field {
     @include m.field-stack;
+    @include m.pixel-center;
+    display: flex;
     width: 100%;
     max-width: 30rem;
 
@@ -140,24 +145,28 @@
     }
 }
 
+// Centred as a whole on a whole pixel, with a fixed-width shake button, so the
+// pixel-font edit button after it never starts on a fraction
 .buttonRow {
+    @include m.pixel-center;
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    justify-content: center;
     gap: 0.75rem;
 }
 
 .ask {
-    @include m.cta-button($font-size: 1rem, $pad: 0.5rem 2rem);
+    @include m.cta-button($font-size: 1rem, $pad: 0.5rem 1rem);
+    width: 9rem;
 }
 
 .maintenanceToggle {
-    @include m.ghost-button(var(--accent-soft), $font-size: 1rem, $pad: 0.5rem 1rem);
+    @include m.ghost-button(var(--accent-soft), $font-size: var(--pixel-md), $pad: 0.5rem 1rem);
 }
 
 .error {
     @include m.pixel-error;
+    @include m.pixel-center;
 }
 
 .echo {
@@ -166,7 +175,7 @@
     text-align: center;
     font-family: var(--font-prose);
     font-style: italic;
-    font-size: 0.92rem;
+    font-size: 0.875rem;
     color: var(--text-muted);
 
     span {

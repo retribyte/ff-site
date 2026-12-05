@@ -1,6 +1,7 @@
+@use '../styles/mixins' as m;
+
 .main {
-    max-width: var(--content-width);
-    margin: 0 auto;
+    @include m.center-block(var(--content-width));
     padding: 3rem 1.25rem 0;
     min-height: calc(100vh - var(--navbar-height));
     display: flex;
@@ -13,7 +14,7 @@
 
 .heroLogo {
     width: 50%;
-    margin: 0 auto;
+    margin-left: round(down, 25%, 1px);
 }
 
 .title {
@@ -26,8 +27,7 @@
 }
 
 .tagline {
-    max-width: 38rem;
-    margin: 0 auto;
+    @include m.center-block(38rem);
     color: var(--text-muted);
 }
 
@@ -78,12 +78,12 @@
         padding: 1rem 1.25rem;
 
         h3 {
-            margin: 0 0 0.4rem;
+            margin: 0 0 0.375rem;
         }
 
         p {
             margin: 0;
-            font-size: 0.9rem;
+            font-size: 0.875rem;
         }
     }
 }
@@ -106,7 +106,7 @@
     // keeps the edges off fractional pixels.
     li {
         font-family: var(--font-pixel);
-        font-size: 0.7rem;
+        font-size: var(--pixel-sm);
         line-height: 1;
         display: inline-flex;
         align-items: center;

@@ -16,6 +16,7 @@ import VoiceNamePopover, { choiceKey, type VoiceChoice } from './VoiceNamePopove
 import CommentaryThread, { notesUrl } from '@/components/transcript/CommentaryThread';
 import { bookmarkSpot, toggleBookmark, useStoryBookmark } from '@/lib/storyBookmarks';
 import styles from './story.module.scss';
+import PixelIcon from '@/components/PixelIcon';
 
 // An import preview (`/import`, before publishing): character names don't
 // link, since leaving the page would lose the unsaved import, and there are
@@ -411,7 +412,7 @@ const Line = memo(function Line({
                         aria-label={`Copy link to line ${line.no}`}
                         title='Copy link to this line'
                     >
-                        {copied ? '✓' : '#'}
+                        {copied ? <PixelIcon name='check' /> : '#'}
                     </button>
                     {onVoice && (
                         <button

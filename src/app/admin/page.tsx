@@ -244,7 +244,7 @@ export default async function AdminPage() {
                     ) : problems.length === 0 ? (
                         <p className={styles.cardNote}>Nothing in the log buffer.</p>
                     ) : (
-                        <table className={styles.mini}>
+                        <table className={`${styles.mini} ${styles.logTable}`}>
                             <thead>
                                 <tr>
                                     <th>when</th>

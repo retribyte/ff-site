@@ -98,7 +98,7 @@ export default async function StoryChapterPage({ params, searchParams }: Props) 
                 <StoryByline authors={story.authors} />
                 <div className={styles.metaRow}>
                     <p className='pixel-label'>
-                        chapter {chapter.chapter_no} of {chapters.length} ⭑ {formatWords(chapter.wordCount ?? 0)}
+                        chapter {chapter.chapter_no} of {chapters.length}, {formatWords(chapter.wordCount ?? 0)}
                     </p>
                     <BookmarkJump slug={slug} chapters={bookmarkChapters(slug, chapters)} here={chapter.chapter_no} />
                 </div>

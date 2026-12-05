@@ -1,7 +1,7 @@
 @use '../styles/mixins' as m;
 
 .controls {
-    @include m.scan-bar(var(--scan-accent, var(--accent)), 0.6rem, 1.5rem);
+    @include m.scan-bar(var(--scan-accent, var(--accent)), 0.625rem, 1.5rem);
     z-index: 2;
 }
 
@@ -17,19 +17,19 @@
 // for select-style filters passed in as children
 .filterSelect {
     font-family: var(--font-pixel);
-    font-size: 0.68rem;
+    font-size: var(--pixel-sm);
     text-transform: uppercase;
     color: var(--text);
     background: var(--surface-2);
     border: 1px solid var(--border-loud);
     border-radius: var(--radius);
-    padding: 0.35rem 0.5rem;
+    padding: 0.375rem 0.5rem;
     max-width: 11rem;
     cursor: pointer;
 }
 
 .count {
     font-family: var(--font-pixel);
-    font-size: 0.68rem;
+    font-size: var(--pixel-sm);
     color: var(--text-muted);
 }

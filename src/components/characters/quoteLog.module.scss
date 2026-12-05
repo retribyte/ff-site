@@ -8,7 +8,7 @@
 
 .sourceSelect {
     @include m.pixel-select;
-    padding: 0.35rem 0.5rem;
+    padding: 0.375rem 0.5rem;
     min-width: 0;
     // leaves the search input most of the bar on a phone
     max-width: min(12rem, 40%);
@@ -17,7 +17,7 @@
 .filters {
     display: flex;
     flex-wrap: wrap;
-    gap: 0.4rem;
+    gap: 0.375rem;
     margin: -0.75rem 0 0.5rem;
 }
 
@@ -31,7 +31,7 @@
 }
 
 .sectionTitle {
-    font-size: 1.3rem;
+    font-size: 1.25rem;
     color: var(--text);
     display: flex;
     align-items: center;

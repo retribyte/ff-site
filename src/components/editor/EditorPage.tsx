@@ -35,7 +35,7 @@ export default async function EditorPage({ kind, recordParam }: { kind: EditorKi
     const backHref = isEdit ? schema.viewPath((record!.slug as string | undefined) ?? recordId!) : schema.indexPath;
 
     return (
-        <main style={{ maxWidth: 'var(--reader-width)', margin: '0 auto', padding: '1.5rem 1.25rem 3rem' }}>
+        <main style={{ maxWidth: 'var(--reader-width)', margin: '0 auto 0 round(down, (100% - min(var(--reader-width), 100%)) / 2, 1px)', padding: '1.5rem 1.25rem 3rem' }}>
             <nav style={{ marginBottom: '1.25rem' }}>
                 <Link
                     href={backHref}
@@ -46,7 +46,7 @@ export default async function EditorPage({ kind, recordParam }: { kind: EditorKi
                 </Link>
             </nav>
             <header style={{ textAlign: 'center', marginBottom: '1.5rem' }}>
-                <p className='pixel-label'>⌁ records terminal ⌁</p>
+                <p className='pixel-label pixel-center'><span className='pixel-glyph' aria-hidden>⌁</span> records terminal <span className='pixel-glyph' aria-hidden>⌁</span></p>
                 <h1 style={{ marginBottom: 0 }}>
                     {isEdit ? `Edit ${kind}: ${String(record!.name ?? recordId)}` : `New ${kind}`}
                 </h1>

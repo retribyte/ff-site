@@ -1,10 +1,11 @@
+@use '../../styles/mixins' as m;
+
 .main {
     display: flex;
     flex-direction: column;
     height: calc(100vh - var(--navbar-height));
     padding: 1.5rem 1.25rem;
-    max-width: 100rem;
-    margin: 0 auto;
+    @include m.center-block(100rem);
     width: 100%;
 }
 
@@ -16,7 +17,7 @@
 
     h1 {
         margin: 0;
-        font-size: clamp(1.8rem, 4vw, 2.6rem);
+        font-size: clamp(1.75rem, 4vw, 2.625rem);
     }
 }
 
@@ -77,9 +78,9 @@
 
 .stripTitle {
     font-family: var(--font-pixel);
-    font-size: 0.72rem;
+    font-size: var(--pixel-sm);
     text-transform: uppercase;
-    letter-spacing: 0.08em;
+    letter-spacing: var(--pixel-track);
     color: var(--text);
     max-height: 0;
     opacity: 0;
@@ -96,7 +97,7 @@
 
 .stripMeta {
     color: var(--text-muted);
-    font-size: 0.85rem;
+    font-size: 0.875rem;
 }
 
 .unarchived {

@@ -32,8 +32,12 @@ export default async function ItemsPage() {
         <main className={styles.main}>
             <header className={styles.header}>
                 <h1>Items</h1>
-                <p className='pixel-label'>{items.length} lore entries in the vault</p>
-                {user && <ActionChip href='/items/new' label='+ log a recovered effect' />}
+                <p className='pixel-label pixel-center'>{items.length} lore entries in the vault</p>
+                {user && (
+                    <div className='pixel-center'>
+                        <ActionChip href='/items/new' label='+ log a recovered effect' />
+                    </div>
+                )}
             </header>
             <ItemIndex
                 items={sorted.map((item) => ({

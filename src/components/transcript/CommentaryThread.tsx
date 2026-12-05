@@ -7,6 +7,7 @@ import styles from './commentary.module.scss';
 import UserLink from '@/components/UserLink';
 import RichText from '@/components/RichText';
 import { decodeEntities } from '@/lib/html';
+import PixelIcon from '@/components/PixelIcon';
 
 interface Props {
     /** The line's notes collection through the proxy, where a new note is POSTed:
@@ -125,13 +126,15 @@ export default function CommentaryThread({ notesUrl: collectionUrl, initial }: P
                 type='button'
                 className={styles.chip}
                 data-empty={notes.length === 0 || undefined}
+                data-many={notes.length > 9 || undefined}
                 onClick={() => setOpen(!open)}
                 aria-expanded={open}
                 // The rail beside a line is narrow: just the count, spelled out for hover and screen readers
                 aria-label={notes.length > 0 ? `${notes.length} note${notes.length === 1 ? '' : 's'}` : 'add a note'}
                 title={notes.length > 0 ? `${notes.length} note${notes.length === 1 ? '' : 's'}` : 'add a note'}
             >
-                ✎{notes.length > 0 ? ` ${notes.length}` : ''}
+                <PixelIcon name='pencil' />
+                {notes.length > 0 && <span>{notes.length}</span>}
             </button>
 
             {open && (

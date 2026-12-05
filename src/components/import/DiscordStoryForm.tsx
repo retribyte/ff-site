@@ -274,7 +274,7 @@ export default function DiscordStoryForm({
                     }}
                     disabled={locked}
                 />
-                <span className='pixel-label'>{busy ? 'reading…' : '▲ select a discord export'}</span>
+                <span className='pixel-label'>{busy ? 'reading…' : <><span className='pixel-glyph' aria-hidden>▲</span> select a discord export</>}</span>
                 <span className={styles.dropHint}>{fileName ?? 'DiscordChatExporter JSON of #cyoa-vm'}</span>
             </label>
 

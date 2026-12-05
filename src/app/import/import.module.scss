@@ -1,6 +1,7 @@
+@use '../../styles/mixins' as m;
+
 .main {
-    max-width: var(--form-width);
-    margin: 0 auto;
+    @include m.center-block(var(--form-width));
     padding: 2rem 1.25rem 4rem;
 }
 
@@ -10,7 +11,7 @@
     h1 {
         font-family: var(--font-display);
         font-size: 2rem;
-        margin: 0 0 0.35rem;
+        margin: 0 0 0.375rem;
     }
 }
 
@@ -24,13 +25,12 @@
         background: var(--surface-2);
         border: 1px solid var(--border);
         border-radius: var(--radius);
-        padding: 0.1rem 0.35rem;
+        padding: 2px 0.375rem;
     }
 }
 
 .restricted {
-    max-width: 28rem;
-    margin: 3rem auto;
+    @include m.center-block(28rem, 3rem);
     padding: 1.5rem;
     text-align: center;
 

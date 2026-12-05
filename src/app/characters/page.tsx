@@ -30,9 +30,13 @@ export default async function CharactersPage() {
         <main className={styles.main}>
             <header className={styles.header}>
                 <h1>Characters</h1>
-                <p className='pixel-label'>{characters.length} beings on record</p>
-                {user && <ActionChip href='/characters/new' label='+ record a new being' />}
-                {user?.role === 'ADMIN' && <ActionChip href='/characters/npcs' label='NPC voices' />}
+                <p className='pixel-label pixel-center'>{characters.length} beings on record</p>
+                {user && (
+                    <div className='pixel-center'>
+                        <ActionChip href='/characters/new' label='+ record a new being' />
+                        {user.role === 'ADMIN' && <ActionChip href='/characters/npcs' label='NPC voices' />}
+                    </div>
+                )}
             </header>
             <CharacterIndex
                 characters={characters.map((c) => ({

@@ -43,12 +43,13 @@
 
 .link {
     font-family: var(--font-pixel);
-    font-size: 0.75rem;
+    font-size: var(--pixel-md);
+    font-weight: var(--pixel-heavy);
     text-transform: uppercase;
-    letter-spacing: 0.06em;
+    letter-spacing: var(--pixel-track);
     color: var(--text-muted);
     text-decoration: none;
-    padding: 0.5rem 0.7rem;
+    padding: 0.5rem 0.75rem;
     border: 1px solid transparent;
     white-space: nowrap;
 
@@ -95,9 +96,9 @@
 
 .sessionName {
     font-family: var(--font-pixel);
-    font-size: 0.7rem;
+    font-size: var(--pixel-sm);
     text-transform: uppercase;
-    letter-spacing: 0.05em;
+    letter-spacing: var(--pixel-track);
     color: var(--text);
 }
 
@@ -133,7 +134,7 @@
     }
 
     .link {
-        padding: 0.5rem 0.45rem;
+        padding: 0.5rem 0.5rem;
     }
 }
 
@@ -166,7 +167,7 @@
     }
 
     .link {
-        padding: 0.65rem 0.75rem;
+        padding: 0.625rem 0.75rem;
     }
 }
 
@@ -177,7 +178,7 @@
     }
 
     .brand {
-        font-size: 1.05rem;
+        font-size: 1rem;
     }
 
     .links {

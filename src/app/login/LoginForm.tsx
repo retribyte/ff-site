@@ -51,7 +51,7 @@ export default function LoginForm({ registrationOpen }: { registrationOpen: bool
     return (
         <main className={styles.main}>
             <form className={`pixel-panel ${styles.terminal}`} onSubmit={submit}>
-                <p className='pixel-label'>⌁ vortox access terminal ⌁</p>
+                <p className='pixel-label pixel-center'><span className='pixel-glyph' aria-hidden>⌁</span> vortox access terminal <span className='pixel-glyph' aria-hidden>⌁</span></p>
 
                 {registrationOpen && (
                     <div className={styles.tabs} role='tablist'>

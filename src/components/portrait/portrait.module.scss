@@ -7,8 +7,7 @@
     grid-template-columns: minmax(15rem, 19rem) minmax(20rem, 1fr) minmax(19rem, 26rem);
     gap: 1rem;
     width: 100%;
-    max-width: 100rem;
-    margin: 0 auto;
+    @include m.center-block(100rem);
     padding: 1rem;
     height: calc(100vh - var(--navbar-height));
     min-height: 34rem;
@@ -24,9 +23,9 @@
 .options {
     display: flex;
     flex-direction: column;
-    gap: 0.6rem;
+    gap: 0.625rem;
     min-height: 0;
-    padding: 0.85rem;
+    padding: 0.875rem;
     background: var(--surface);
     border: 1px solid var(--border);
     border-top: var(--px) solid var(--accent);
@@ -79,14 +78,14 @@
 .small,
 .primary {
     font-family: var(--font-pixel);
-    font-size: 0.66rem;
+    font-size: var(--pixel-sm);
     text-transform: uppercase;
-    letter-spacing: 0.04em;
+    letter-spacing: var(--pixel-track);
     color: var(--text-muted);
     background: var(--surface-2);
     border: 1px solid var(--border);
     border-radius: var(--radius);
-    padding: 0.3rem 0.5rem;
+    padding: 0.25rem 0.5rem;
     cursor: pointer;
 
     &:hover:not(:disabled) {
@@ -109,21 +108,21 @@
 
 .primary {
     @include m.cta-gradient;
-    padding: 0.4rem 0.8rem;
+    padding: 0.375rem 0.75rem;
 }
 
 .small {
     align-self: flex-start;
-    font-size: 0.6rem;
-    padding: 0.2rem 0.4rem;
+    font-size: 0.625rem;
+    padding: 3px 0.375rem;
 }
 
 .check,
 .inline {
     display: inline-flex;
     align-items: center;
-    gap: 0.4rem;
-    font-size: 0.8rem;
+    gap: 0.375rem;
+    font-size: 0.75rem;
     color: var(--text-muted);
     flex-shrink: 0;
 }
@@ -133,19 +132,19 @@
     background: var(--surface-2);
     border: 1px solid var(--border-loud);
     border-radius: var(--radius);
-    padding: 0.2rem 0.3rem;
+    padding: 3px 0.25rem;
 }
 
 .count,
 .npc {
     font-family: var(--font-pixel);
-    font-size: 0.6rem;
+    font-size: var(--pixel-sm);
     color: var(--text-muted);
     text-transform: uppercase;
 }
 
 .npc {
-    margin-left: 0.35rem;
+    margin-left: 0.375rem;
     padding: 0 0.25rem;
     border: 1px solid var(--border-loud);
 }
@@ -153,7 +152,7 @@
 .empty,
 .hint {
     margin: 0;
-    font-size: 0.8rem;
+    font-size: 0.75rem;
     color: var(--text-muted);
 }
 
@@ -187,12 +186,12 @@
 
 .groupTitle,
 .fieldTitle {
-    margin: 0 0 0.35rem;
+    margin: 0 0 0.375rem;
     font-family: var(--font-pixel);
-    font-size: 0.7rem;
+    font-size: var(--pixel-sm);
     font-weight: normal;
     text-transform: uppercase;
-    letter-spacing: 0.06em;
+    letter-spacing: var(--pixel-track);
     color: var(--accent-soft);
 }
 
@@ -202,7 +201,7 @@
     align-items: center;
     justify-content: space-between;
     gap: 0.5rem;
-    margin-bottom: 0.35rem;
+    margin-bottom: 0.375rem;
 
     .fieldTitle {
         margin: 0;
@@ -219,7 +218,7 @@
     display: flex;
     flex-direction: column;
     gap: 0.25rem;
-    margin-bottom: 0.6rem;
+    margin-bottom: 0.625rem;
 
     // Squares: just the head, the name in the tooltip.
     &[data-layout='grid'] {
@@ -229,7 +228,7 @@
         .race {
             justify-content: center;
             aspect-ratio: 1;
-            padding: 0.2rem;
+            padding: 3px;
         }
 
         .raceText {
@@ -241,9 +240,9 @@
 .race {
     display: flex;
     align-items: center;
-    gap: 0.6rem;
+    gap: 0.625rem;
     width: 100%;
-    padding: 0.25rem 0.4rem;
+    padding: 0.25rem 0.375rem;
     text-align: left;
     color: var(--text);
     background: var(--surface-2);
@@ -271,18 +270,18 @@
 
 .raceName {
     font-family: var(--font-display);
-    font-size: 0.95rem;
+    font-size: 1rem;
 }
 
 .raceKind {
     font-family: var(--font-pixel);
-    font-size: 0.62rem;
+    font-size: var(--pixel-sm);
     text-transform: uppercase;
     color: var(--accent-2);
 }
 
 .raceMod {
-    font-size: 0.72rem;
+    font-size: 0.75rem;
     color: var(--text-muted);
 }
 
@@ -291,7 +290,7 @@
 .stageHead {
     display: flex;
     align-items: baseline;
-    gap: 0.6rem;
+    gap: 0.625rem;
     flex-wrap: wrap;
     justify-content: center;
 }
@@ -334,7 +333,7 @@
     flex-wrap: wrap;
     align-items: center;
     justify-content: center;
-    gap: 0.4rem 0.6rem;
+    gap: 0.375rem 0.625rem;
 }
 
 .field {
@@ -353,7 +352,7 @@
 }
 
 .styleCell {
-    padding: 0.1rem;
+    padding: 2px;
     line-height: 0;
     background: var(--surface-2);
     border: 1px solid var(--border);
@@ -375,7 +374,7 @@
 .swatches {
     display: flex;
     flex-wrap: wrap;
-    gap: 0.2rem;
+    gap: 3px;
 }
 
 .swatch {
@@ -401,7 +400,7 @@
 
 .swatchFx {
     font-family: var(--font-pixel);
-    font-size: 0.55rem;
+    font-size: var(--pixel-sm);
     line-height: 1rem;
     text-align: center;
     color: var(--text-muted);
@@ -419,8 +418,8 @@
     display: flex;
     align-items: center;
     gap: 0.5rem;
-    margin-bottom: 0.4rem;
-    font-size: 0.85rem;
+    margin-bottom: 0.375rem;
+    font-size: 0.875rem;
 
     .small {
         margin-left: auto;
@@ -431,14 +430,14 @@
     border: 1px solid var(--border);
 
     summary {
-        padding: 0.35rem 0.5rem;
-        font-size: 0.8rem;
+        padding: 0.375rem 0.5rem;
+        font-size: 0.75rem;
         cursor: pointer;
         background: var(--surface-2);
     }
 
     .small {
-        margin: 0 0.4rem 0.4rem;
+        margin: 0 0.375rem 0.375rem;
     }
 }
 
@@ -446,16 +445,16 @@
     @include m.reset-list;
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr));
-    gap: 0.2rem;
-    padding: 0.4rem;
+    gap: 3px;
+    padding: 0.375rem;
 }
 
 .item {
     display: flex;
     align-items: center;
-    gap: 0.4rem;
+    gap: 0.375rem;
     width: 100%;
-    padding: 0.2rem 0.3rem;
+    padding: 3px 0.25rem;
     font-size: 0.75rem;
     text-align: left;
     color: var(--text);
@@ -494,7 +493,7 @@
     @include m.reset-list;
     display: flex;
     flex-direction: column;
-    gap: 0.3rem;
+    gap: 0.25rem;
 }
 
 .paletteRow {
@@ -503,8 +502,8 @@
     gap: 0.5rem;
 
     input[type='color'] {
-        width: 2.2rem;
-        height: 1.6rem;
+        width: 2.25rem;
+        height: 1.625rem;
         padding: 0;
         background: none;
         border: 1px solid var(--border-loud);
@@ -513,14 +512,14 @@
 }
 
 .chip {
-    width: 2.2rem;
-    height: 1.6rem;
+    width: 2.25rem;
+    height: 1.625rem;
     border: 1px solid var(--border-loud);
 }
 
 .arrow {
     font-family: var(--font-pixel);
-    font-size: 0.6rem;
+    font-size: var(--pixel-sm);
     text-transform: uppercase;
     color: var(--text-muted);
 }
@@ -528,12 +527,12 @@
 .hex {
     width: 5rem;
     font-family: var(--font-mono);
-    font-size: 0.8rem;
+    font-size: 0.75rem;
     color: var(--text);
     background: var(--surface-2);
     border: 1px solid var(--border);
     border-radius: var(--radius);
-    padding: 0.2rem 0.35rem;
+    padding: 3px 0.375rem;
 }
 
 // ----- sprite sources
@@ -543,7 +542,7 @@
     grid-template-columns: 1fr auto;
     align-items: center;
     gap: 0.5rem;
-    padding: 0.3rem 0.4rem;
+    padding: 0.25rem 0.375rem;
     background: var(--surface-2);
     border: 1px solid var(--border);
 }
@@ -564,7 +563,7 @@
     margin: 0;
     padding: 0.5rem;
     font-family: var(--font-mono);
-    font-size: 0.72rem;
+    font-size: 0.75rem;
     white-space: pre-wrap;
     word-break: break-all;
     background: var(--bg);
@@ -575,17 +574,17 @@
 
 .savedList {
     list-style: none;
-    margin: 0.4rem 0 0;
+    margin: 0.375rem 0 0;
     padding: 0;
     display: flex;
     flex-direction: column;
-    gap: 0.3rem;
+    gap: 0.25rem;
 }
 
 .savedItem {
     display: flex;
     align-items: center;
-    gap: 0.4rem;
+    gap: 0.375rem;
     border: 1px solid var(--border);
 
     &[data-current] {
@@ -598,7 +597,7 @@
     min-width: 0;
     display: flex;
     align-items: center;
-    gap: 0.6rem;
+    gap: 0.625rem;
     padding: 0.25rem;
     text-align: left;
     font: inherit;
@@ -640,7 +639,7 @@
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 0.6rem;
+    gap: 0.625rem;
 }
 
 .avatarHead {
@@ -713,14 +712,14 @@
 
 .avatarApply {
     display: inline-flex;
-    gap: 0.4rem;
+    gap: 0.375rem;
     align-items: center;
 }
 
 .select {
     font: inherit;
-    font-size: 0.85rem;
-    padding: 0.3rem 0.4rem;
+    font-size: 0.875rem;
+    padding: 0.25rem 0.375rem;
     max-width: 16rem;
     color: var(--text);
     background: var(--surface);
@@ -753,7 +752,7 @@
     .viewBar {
         display: flex;
         align-items: stretch;
-        gap: 0.3rem;
+        gap: 0.25rem;
         flex-shrink: 0;
     }
 
@@ -761,9 +760,9 @@
         flex: 1 1 0;
         min-height: 2.5rem;
         font-family: var(--font-pixel);
-        font-size: 0.72rem;
+        font-size: var(--pixel-sm);
         text-transform: uppercase;
-        letter-spacing: 0.04em;
+        letter-spacing: var(--pixel-track);
         color: var(--text-muted);
         background: var(--surface);
         border: 1px solid var(--border);
@@ -805,7 +804,7 @@
     .stage,
     .options {
         flex: 1 1 auto;
-        padding: 0.6rem;
+        padding: 0.625rem;
     }
 
     .raceScroll,
@@ -822,23 +821,23 @@
     // Room for a finger; a row of tabs fills its line, and the five option tabs fit on one
     .tab,
     .toggle {
-        padding: 0.5rem 0.6rem;
+        padding: 0.5rem 0.625rem;
     }
 
     .tab {
         flex: 1 1 auto;
-        padding: 0.5rem 0.3rem;
-        font-size: 0.6rem;
+        padding: 0.5rem 0.25rem;
+        font-size: 0.625rem;
         letter-spacing: 0;
     }
 
     .small {
-        padding: 0.35rem 0.5rem;
+        padding: 0.375rem 0.5rem;
     }
 
     .swatch {
-        width: 2.4rem;
-        height: 1.7rem;
+        width: 2.375rem;
+        height: 1.75rem;
     }
 
     .title {
@@ -855,7 +854,7 @@
         flex-wrap: nowrap;
         justify-content: flex-start;
         overflow-x: auto;
-        padding-bottom: 0.3rem;
+        padding-bottom: 0.25rem;
 
         .styleCell {
             flex-shrink: 0;

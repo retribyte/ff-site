@@ -17,7 +17,7 @@ export default async function PortraitsPage() {
         return (
             <main className={styles.page}>
                 <div className={`pixel-panel ${styles.gate}`}>
-                    <p className='pixel-label'>⚠ restricted frequency</p>
+                    <p className='pixel-label pixel-center'><span className='pixel-glyph' aria-hidden>⚠</span> restricted frequency</p>
                     <p>The portrait creator is for members.</p>
                     <Link className={styles.loginButton} href='/login'>
                         Log in

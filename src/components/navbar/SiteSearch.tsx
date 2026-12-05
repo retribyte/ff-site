@@ -326,7 +326,7 @@ export default function SiteSearch() {
                                     className={styles.seeAll}
                                     onClick={close}
                                 >
-                                    see all results for &ldquo;{debouncedQuery}&rdquo; →
+                                    <span>see all results for &ldquo;{debouncedQuery}&rdquo; →</span>
                                 </Link>
                             )}
                         </>

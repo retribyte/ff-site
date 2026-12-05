@@ -3,14 +3,14 @@
 .delete,
 .cancel {
     font-family: var(--font-pixel);
-    font-size: 0.68rem;
+    font-size: var(--pixel-sm);
     text-transform: uppercase;
-    letter-spacing: 0.05em;
+    letter-spacing: var(--pixel-track);
     color: var(--text-muted);
     background: none;
     border: 1px dashed;
     border-radius: var(--radius);
-    padding: 0.5rem 0.7rem;
+    padding: 0.5rem 0.75rem;
     cursor: pointer;
 
     &:hover {
@@ -31,13 +31,13 @@
 
 .deleteConfirm {
     font-family: var(--font-pixel);
-    font-size: 0.68rem;
+    font-size: var(--pixel-sm);
     text-transform: uppercase;
     color: #fff;
     background: var(--ff1);
     border: 1px solid var(--ff1-2);
     border-radius: var(--radius);
-    padding: 0.5rem 0.7rem;
+    padding: 0.5rem 0.75rem;
     cursor: pointer;
 
     &:hover:not(:disabled) {

@@ -33,9 +33,20 @@
     // Type
     --font-body: var(--font-geist-sans), system-ui, sans-serif;
     --font-display: var(--font-righteous), sans-serif;
-    --font-pixel: var(--font-silkscreen), monospace;
+    --font-pixel: var(--font-ari), monospace;
+    --font-pixel-condensed: var(--font-ari-condensed), var(--font-ari), monospace;
     --font-mono: var(--font-geist-mono), 'Courier New', monospace;
     --font-prose: var(--font-lora), Georgia, serif;
+
+    // Pixel font sizes. Ari-W9500's pixel is 1/11 em (9px caps at 11px), so it only renders
+    // crisp at multiples of 11px; anything in between smears every edge. Kept in px, not
+    // rem, because the grid is in screen pixels. Letter-spacing stays at 0 or whole font
+    // pixels (1px at 11px). Weights: 400 Regular (default), 700 Bold, 900 Display.
+    --pixel-sm: 11px; // labels, chips, buttons, microcopy
+    --pixel-md: 11px; // nav links, breadcrumbs, headings: same size, set in --pixel-heavy
+    --pixel-lg: 22px; // display (8-ball "thinking")
+    --pixel-heavy: 900;
+    --pixel-track: 0;
 
     // Layout
     --navbar-height: 56px;

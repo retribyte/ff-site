@@ -74,7 +74,7 @@ export default async function ArchivesPage() {
                                     episodeCount > 0 && `${episodeCount} episode${episodeCount === 1 ? '' : 's'}`,
                                 ]
                                     .filter(Boolean)
-                                    .join(' ⭑ ') || '0 episodes'}
+                                    .join(', ') || '0 episodes'}
                             </span>
                         </Link>
                     );
@@ -82,7 +82,7 @@ export default async function ArchivesPage() {
             </div>
 
             <p className={styles.pointer}>
-                <Link href='/' className='pixel-label'>
+                <Link href='/' className='pixel-label pixel-center'>
                     {/* Here if we need it */}
                 </Link>
             </p>

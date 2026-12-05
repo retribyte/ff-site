@@ -16,7 +16,7 @@
 
 .sortSelect {
     @include m.pixel-select;
-    padding: 0.35rem 0.5rem;
+    padding: 0.375rem 0.5rem;
 }
 
 .option {
@@ -24,11 +24,11 @@
 }
 
 .direction {
-    @include m.ghost-button(var(--text), 0.68rem);
+    @include m.ghost-button(var(--text), var(--pixel-sm));
 }
 
 .optionHint {
-    font-size: 0.8rem;
+    font-size: 0.75rem;
     font-style: italic;
     color: var(--text-muted);
 }
@@ -38,6 +38,12 @@
     align-items: baseline;
     gap: 0.75rem;
     margin: 2rem 0 1rem;
+
+    // The count sits at the line's end: right after the heading's proportional
+    // text it would start on a fraction of a pixel
+    :global(.pixel-label) {
+        margin-left: auto;
+    }
 }
 
 .grid {

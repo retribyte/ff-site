@@ -99,7 +99,7 @@ export default async function ItemPage({ params }: Props) {
                     )}
                     <p className={styles.typeLine}>
                         <span className={styles.typeChip}>
-                            {meta.glyph} {meta.label}
+                            <span className='pixel-glyph' aria-hidden>{meta.glyph}</span>{' '}{meta.label}
                         </span>
                     </p>
 

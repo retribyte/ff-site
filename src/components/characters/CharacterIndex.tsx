@@ -76,7 +76,7 @@ function placement(c: IndexCharacter, group: GroupKey | undefined): CharacterApp
     return c.appearances.find((a) => (a.season ?? '') === group) ?? null;
 }
 
-/** "FF2 ⭑ ep 1", "VM ⭑ story", or just "ep 3" inside that campaign's own section. */
+/** "FF2 — ep 1", "VM — story", or just "ep 3" inside that campaign's own section. */
 function appearanceNote(a: CharacterAppearance | null, grouped: boolean): string | null {
     if (!a) return null;
     const where = a.episodeNo === null ? 'story' : a.reconstructed ? 'reconstructed ep' : `ep ${a.episodeNo}`;

@@ -15,7 +15,7 @@ export default async function AccountPage() {
     return (
         <main className={styles.main}>
             <header className={styles.header}>
-                <p className='pixel-label'>⌁ crew dossier terminal ⌁</p>
+                <p className='pixel-label pixel-center'><span className='pixel-glyph' aria-hidden>⌁</span> crew dossier terminal <span className='pixel-glyph' aria-hidden>⌁</span></p>
                 <h1 className={styles.title}>{user.username}</h1>
                 {!user.mustChangePassword && (
                     <Link href={`/users/${encodeURIComponent(user.username)}`} className={styles.publicLink}>

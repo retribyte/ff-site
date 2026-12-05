@@ -227,7 +227,7 @@ export default async function SearchPage({ searchParams }: Props) {
         <main className={styles.main}>
             <header className={styles.header}>
                 <h1>Search</h1>
-                <p className='pixel-label'>results for &ldquo;{query}&rdquo;</p>
+                <p className='pixel-label pixel-center'>results for &ldquo;{query}&rdquo;</p>
             </header>
 
             <div className={styles.controls}>

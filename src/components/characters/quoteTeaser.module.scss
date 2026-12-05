@@ -20,7 +20,7 @@
 $line: 1.55;
 $quote-lines: 4; // longer quotes are clamped (the full log has the rest)
 $gap: 1rem;
-$row: calc(1.5rem + #{$line} * 1rem + 0.35rem + #{$line} * 0.62rem);
+$row: calc(1.5rem + #{$line} * 1rem + 0.375rem + #{$line} * var(--pixel-sm));
 $box: calc(3 * #{$row} + 2 * #{$gap} + #{$line} * 1rem);
 // A phone column wraps most quotes to two or three lines: more slack there
 $box-narrow: calc(3 * #{$row} + 2 * #{$gap} + 4 * #{$line} * 1rem);

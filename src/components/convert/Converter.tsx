@@ -258,8 +258,8 @@ export default function Converter() {
         <main className={styles.main}>
             <header className={styles.header}>
                 <h1>Chrono Conversion</h1>
-                <p className='pixel-label'>
-                    galactic union ⇄ earth standard
+                <p className='pixel-label pixel-center'>
+                    galactic union <span className='pixel-glyph' aria-hidden>⇄</span> earth standard
                 </p>
                 <p>
                     Right now it is {guyWeekday(guyDateToEquinoxes(now))},{' '}

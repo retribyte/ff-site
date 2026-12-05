@@ -99,7 +99,7 @@ export default async function CharacterQuotesPage({ params }: Props) {
                     <p className='pixel-label'>
                         {log.length.toLocaleString('en-US')} recorded quote{log.length === 1 ? '' : 's'} from{' '}
                         {character.name}
-                        {log.length > 0 && <> ⭑ {averageWords(log)} words on average</>}
+                        {log.length > 0 && <>, {averageWords(log)} words on average</>}
                     </p>
                 </div>
             </header>

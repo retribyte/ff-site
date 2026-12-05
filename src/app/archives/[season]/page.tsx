@@ -93,7 +93,7 @@ export default async function SeasonPage({ params }: Props) {
                 <h1 className={styles.title}>{seasonDisplayName(season.title)}</h1>
                 <p className='pixel-label'>
                     {episodes.length} episode{episodes.length === 1 ? '' : 's'}
-                    {dateRange && <> ⭑ recorded {dateRange}</>}
+                    {dateRange && <>, recorded {dateRange}</>}
                 </p>
             </header>
 
@@ -133,7 +133,7 @@ export default async function SeasonPage({ params }: Props) {
 
             {stories.length > 0 && (
                 <p className={styles.pointer}>
-                    <Link href={`/stories#${storyGroupId(seasonDisplayName(season.title))}`} className='pixel-label'>
+                    <Link href={`/stories#${storyGroupId(seasonDisplayName(season.title))}`} className='pixel-label pixel-center'>
                         {stories.length} {season.title} short stor{stories.length === 1 ? 'y lives' : 'ies live'} in
                         Stories →
                     </Link>

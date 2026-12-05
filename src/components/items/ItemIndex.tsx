@@ -59,7 +59,7 @@ export default function ItemIndex({ items }: { items: IndexItem[] }) {
                         data-active={typeFilter === type || undefined}
                         onClick={() => setTypeFilter(typeFilter === type ? null : type)}
                     >
-                        {ITEM_TYPE_META[type].glyph} {ITEM_TYPE_META[type].label}
+                        <span className='pixel-glyph' aria-hidden>{ITEM_TYPE_META[type].glyph}</span>{' '}{ITEM_TYPE_META[type].label}
                     </button>
                 ))}
             </div>

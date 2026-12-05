@@ -122,8 +122,7 @@ export default async function EpisodePage({ params }: Props) {
                     {data.messages.length} lines
                     {episode.playedDate && (
                         <>
-                            {' '}
-                            ⭑ recorded{' '}
+                            , recorded{' '}
                             {new Date(episode.playedDate).toLocaleDateString('en-US', {
                                 month: 'short',
                                 day: 'numeric',

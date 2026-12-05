@@ -23,14 +23,14 @@
         white-space: nowrap;
         pointer-events: none;
         font-family: var(--font-pixel);
-        font-size: 0.65rem;
+        font-size: var(--pixel-sm);
         line-height: 1;
         color: color-mix(in srgb, var(--char) var(--tint-ink), var(--text));
         background: var(--surface);
         border: 1px solid color-mix(in srgb, var(--char) 45%, var(--border-loud));
         border-radius: var(--radius);
         box-shadow: 2px 2px 0 0 var(--shadow);
-        padding: 0.3rem 0.45rem;
+        padding: 0.25rem 0.5rem;
         // out of layout until shown: a hidden tooltip near the right edge
         // would still widen the page on a phone
         display: none;

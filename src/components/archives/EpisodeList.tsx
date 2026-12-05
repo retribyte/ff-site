@@ -66,7 +66,7 @@ export default function EpisodeList({ seasonSlug, episodes }: { seasonSlug: stri
                                 <li className={styles.gap} role='separator' aria-label='Archive lost'>
                                     <span className={styles.gapLine} aria-hidden='true' />
                                     <span className='pixel-label'>
-                                        Archive lost ⭑ {gapLabel(prevNo + 1, episode.episode_no - 1)}
+                                        Archive lost: {gapLabel(prevNo + 1, episode.episode_no - 1)}
                                     </span>
                                     <span className={`${styles.gapLine} ${styles.gapLineEnd}`} aria-hidden='true' />
                                 </li>

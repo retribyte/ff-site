@@ -12,12 +12,13 @@
 }
 
 .title {
-    margin: 0.25rem 0 0.35rem;
+    margin: 0.25rem 0 0.375rem;
     @include m.glow-heading(var(--accent-soft));
 }
 
 .publicLink {
     @include m.pixel-nav-link;
+    @include m.pixel-center;
 }
 
 .notice {

@@ -79,8 +79,8 @@ export default async function StoryPage({ params }: Props) {
                     <div className={styles.metaRow}>
                         <p className='pixel-label'>
                             {formatWords(story.wordCount ?? 0)}
-                            {choices.length > 0 && <> ⭑ {choices.length} choices</>}
-                            {voices > 0 && <> ⭑ {voices} voices</>}
+                            {choices.length > 0 && <>, {choices.length} choices</>}
+                            {voices > 0 && <>, {voices} voices</>}
                         </p>
                         <BookmarkJump slug={slug} chapters={bookmarkChapters(slug, chapters)} here={chapters[0].chapter_no} />
                     </div>
@@ -96,7 +96,7 @@ export default async function StoryPage({ params }: Props) {
                 <StoryReader data={data} canDelete authorIds={(story.authors ?? []).map((a) => a.id)} />
 
                 <footer className={styles.footer}>
-                    <span className='pixel-label'>end of story ⌁ signal terminates here</span>
+                    <span className='pixel-label'>end of story <span className='pixel-glyph' aria-hidden>⌁</span> signal terminates here</span>
                 </footer>
             </main>
         );
@@ -114,7 +114,7 @@ export default async function StoryPage({ params }: Props) {
                 <StoryByline authors={story.authors} />
                 <div className={styles.metaRow}>
                     <p className='pixel-label'>
-                        {chapters.length} chapters ⭑ {formatWords(story.wordCount ?? 0)}
+                        {chapters.length} chapters, {formatWords(story.wordCount ?? 0)}
                     </p>
                     <BookmarkJump slug={slug} chapters={bookmarkChapters(slug, chapters)} />
                 </div>

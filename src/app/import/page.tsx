@@ -14,7 +14,7 @@ export default async function ImportPage() {
         return (
             <main className={styles.main}>
                 <div className={`pixel-panel ${styles.restricted}`}>
-                    <p className='pixel-label'>⚠ restricted frequency</p>
+                    <p className='pixel-label pixel-center'><span className='pixel-glyph' aria-hidden>⚠</span> restricted frequency</p>
                     <p>
                         Log in to put a story on the shelf. <Link href='/login'>Log in</Link>
                     </p>

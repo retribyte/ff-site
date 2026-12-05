@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import { Geist, Geist_Mono, Lora, Silkscreen } from 'next/font/google';
+import { Geist, Geist_Mono, Lora } from 'next/font/google';
 import localFont from 'next/font/local';
 import { ThemeProvider } from '@/components/theme/ThemeProvider';
 import { SessionProvider } from '@/components/auth/SessionProvider';
@@ -18,12 +18,6 @@ const geistMono = Geist_Mono({
     subsets: ['latin'],
 });
 
-const silkscreen = Silkscreen({
-    variable: '--font-silkscreen',
-    weight: ['400', '700'],
-    subsets: ['latin'],
-});
-
 // Reading face for the CYOA chronicle's long-form narration
 const lora = Lora({
     variable: '--font-lora',
@@ -34,6 +28,30 @@ const lora = Lora({
 const righteous = localFont({
     src: '../assets/fonts/Righteous-Regular.ttf',
     variable: '--font-righteous',
+});
+
+// Pixel face: Ari-W9500 (OFL 1.1, see ari-w9500/OFL.txt). Its pixel is 1/11 em, so it is only
+// crisp at 11px, 22px, 33px... Display is the family's own Black (900) cut. Condensed is a
+// separate family because next/font/local can't declare font-stretch per file; it isn't
+// preloaded, and the browser only fetches it once something uses --font-pixel-condensed.
+const ari = localFont({
+    src: [
+        { path: '../assets/fonts/ari-w9500/ari-w9500.woff2', weight: '400' },
+        { path: '../assets/fonts/ari-w9500/ari-w9500-bold.woff2', weight: '700' },
+        { path: '../assets/fonts/ari-w9500/ari-w9500-display.woff2', weight: '900' },
+    ],
+    variable: '--font-ari',
+    adjustFontFallback: false,
+});
+const ariCondensed = localFont({
+    src: [
+        { path: '../assets/fonts/ari-w9500/ari-w9500-condensed.woff2', weight: '400' },
+        { path: '../assets/fonts/ari-w9500/ari-w9500-condensed-bold.woff2', weight: '700' },
+        { path: '../assets/fonts/ari-w9500/ari-w9500-condensed-display.woff2', weight: '900' },
+    ],
+    variable: '--font-ari-condensed',
+    adjustFontFallback: false,
+    preload: false,
 });
 
 export const metadata: Metadata = {
@@ -60,7 +78,7 @@ export default function RootLayout({
 }: Readonly<{
     children: React.ReactNode;
 }>) {
-    const fontVars = `${geistSans.variable} ${geistMono.variable} ${silkscreen.variable} ${righteous.variable} ${lora.variable}`;
+    const fontVars = `${geistSans.variable} ${geistMono.variable} ${ari.variable} ${ariCondensed.variable} ${righteous.variable} ${lora.variable}`;
 
     return (
         <html lang='en' data-theme='dark' className={fontVars} suppressHydrationWarning>

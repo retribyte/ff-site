@@ -21,7 +21,7 @@ export default async function PortraitModsPage() {
         return (
             <main className={styles.main}>
                 <div className={`pixel-panel ${styles.gate}`}>
-                    <p className='pixel-label'>⚠ restricted frequency</p>
+                    <p className='pixel-label pixel-center'><span className='pixel-glyph' aria-hidden>⚠</span> restricted frequency</p>
                     <p>
                         Adding mods is for members. <Link href='/login'>Log in</Link>
                     </p>

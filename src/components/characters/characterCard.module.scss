@@ -14,9 +14,10 @@
 
 // What the index is sorted by (quote count, first appearance)
 .cardNote {
+    @include m.pixel-center;
     font-family: var(--font-pixel);
-    font-size: 0.6rem;
+    font-size: var(--pixel-sm);
     text-transform: uppercase;
-    letter-spacing: 0.05em;
+    letter-spacing: var(--pixel-track);
     color: var(--text-muted);
 }

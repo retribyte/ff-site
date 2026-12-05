@@ -290,7 +290,7 @@ export default function DocxStoryForm({
                     onChange={(e) => void onFile(e.target.files?.[0])}
                     disabled={locked}
                 />
-                <span className='pixel-label'>{busy === 'reading' ? 'reading…' : '▲ select a .docx'}</span>
+                <span className='pixel-label'>{busy === 'reading' ? 'reading…' : <><span className='pixel-glyph' aria-hidden>▲</span> select a .docx</>}</span>
                 <span className={styles.dropHint}>{file?.name ?? 'exported from Google Docs'}</span>
             </label>
 
@@ -383,7 +383,7 @@ export default function DocxStoryForm({
                                     <span className={styles.swatch} style={{ background: c.color }} aria-hidden />
                                     <span className={styles.colorMeta}>
                                         <span className={styles.mapName}>
-                                            {c.color} ⭑ {c.count} run{c.count === 1 ? '' : 's'}
+                                            {c.color}, {c.count} run{c.count === 1 ? '' : 's'}
                                             {memory && !rememberedPick(c.color) && (
                                                 <span className={styles.badgeWarn}> new</span>
                                             )}

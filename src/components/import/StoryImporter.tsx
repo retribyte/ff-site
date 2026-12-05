@@ -785,7 +785,7 @@ export default function StoryImporter() {
                         onChange={(e) => onJsonFile(e.target.files?.[0])}
                         disabled={busy}
                     />
-                    <span className='pixel-label'>▲ select a story .json</span>
+                    <span className='pixel-label'><span className='pixel-glyph' aria-hidden>▲</span> select a story .json</span>
                     <span className={styles.dropHint}>
                         {(origin === 'json' && fileName) || 'from archive-to-markdown/api/stories/…'}
                     </span>
@@ -800,7 +800,7 @@ export default function StoryImporter() {
 
             {payload && (
                 <section className={`pixel-panel ${styles.preview}`}>
-                    <h2 className='pixel-label'>manifest ⭑ {fileName}</h2>
+                    <h2 className='pixel-label'>manifest: {fileName}</h2>
                     <dl className={styles.facts}>
                         <div>
                             <dt>story</dt>
@@ -972,7 +972,7 @@ export default function StoryImporter() {
                                             <span className={styles.colorMeta}>
                                                 <span className={styles.mapName}>
                                                     picture {picture.n}
-                                                    {picture.alt ? ` ⭑ “${picture.alt}”` : ''}
+                                                    {picture.alt ? `, “${picture.alt}”` : ''}
                                                 </span>
                                                 <label className={styles.pictureInput}>
                                                     <span>booru post #</span>

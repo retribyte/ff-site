@@ -16,7 +16,7 @@
 // search is open or not, so it never pushes SessionArea/the theme toggle.
 .iconButton {
     @include m.nav-icon-button;
-    font-size: 1.1rem;
+    font-size: 1.125rem;
 }
 
 // Anchored to the icon's slot (top/right: 0 of .wrap) but wide enough to
@@ -29,10 +29,10 @@
     z-index: 4; // above .links (default stacking) but below .panel
     display: flex;
     align-items: center;
-    gap: 0.4rem;
+    gap: 0.375rem;
     width: 18rem;
     height: 100%;
-    padding: 0 0.6rem;
+    padding: 0 0.625rem;
     background: var(--surface-2);
     border: 1px solid var(--border-loud);
     border-radius: var(--radius);
@@ -41,12 +41,12 @@
 
 .prompt {
     @include m.scan-prompt;
-    font-size: 0.9rem;
+    font-size: 0.875rem;
 }
 
 .input {
     @include m.scan-input;
-    font-size: 0.8rem;
+    font-size: 0.75rem;
 }
 
 .panel {
@@ -79,9 +79,9 @@
 .sectionLabel {
     display: block;
     font-family: var(--font-pixel);
-    font-size: 0.65rem;
+    font-size: var(--pixel-sm);
     text-transform: uppercase;
-    letter-spacing: 0.06em;
+    letter-spacing: var(--pixel-track);
     color: var(--text-muted);
     margin-bottom: 0.25rem;
 }
@@ -90,7 +90,7 @@
     display: flex;
     align-items: center;
     gap: 0.5rem;
-    padding: 0.35rem 0.4rem;
+    padding: 0.375rem 0.375rem;
     color: var(--text);
     text-decoration: none;
     border-radius: var(--radius);
@@ -108,7 +108,7 @@
 .rowMeta {
     flex-shrink: 0;
     font-family: var(--font-pixel);
-    font-size: 0.65rem;
+    font-size: var(--pixel-sm);
     color: var(--text-muted);
 }
 
@@ -118,15 +118,15 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    font-size: 0.85rem;
+    font-size: 0.875rem;
 }
 
 .status {
-    padding: 0.5rem 0.4rem;
+    padding: 0.5rem 0.375rem;
     font-family: var(--font-pixel);
-    font-size: 0.7rem;
+    font-size: var(--pixel-sm);
     text-transform: uppercase;
-    letter-spacing: 0.05em;
+    letter-spacing: var(--pixel-track);
     color: var(--text-muted);
 }
 
@@ -137,6 +137,11 @@
     padding-top: 0.5rem;
     border-top: 1px dashed var(--border-loud);
     text-align: center;
+
+    // the label itself, centred on a whole pixel
+    > span {
+        @include m.pixel-center;
+    }
 }
 
 // The search button isn't at the screen edge (session + theme sit to its

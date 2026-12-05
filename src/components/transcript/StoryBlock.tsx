@@ -14,6 +14,7 @@ import PixelAvatar from './PixelAvatar';
 import { Highlighted } from './ScanBar';
 import type { Block } from './TranscriptReader';
 import styles from './transcript.module.scss';
+import PixelIcon from '@/components/PixelIcon';
 
 // One formatter per zone, built once: Date#toLocaleString builds a new
 // Intl.DateTimeFormat on every call, which was the costliest part of
@@ -228,7 +229,7 @@ function StoryBlock({ block, episodeTitle, characters, players, personas, target
                     aria-label={`Copy link to line ${block.key}`}
                     title='Copy link to this line'
                 >
-                    {copied ? '✓' : '#'}
+                    {copied ? <PixelIcon name='check' /> : '#'}
                 </button>
                 {user?.role === 'ADMIN' && (
                     <AttributionControl

@@ -1,3 +1,5 @@
+@use '../../styles/mixins' as m;
+
 // The /admin console. Unlike other pages it is not capped at --content-width: it fills
 // the window under the navbar, sidebar on the left, section at full width beside it.
 
@@ -36,7 +38,7 @@ $bad: color-mix(in srgb, var(--ff1) 70%, var(--text));
     p {
         margin: 0;
         color: var(--text-muted);
-        font-size: 0.85rem;
+        font-size: 0.875rem;
     }
 }
 
@@ -57,7 +59,7 @@ $bad: color-mix(in srgb, var(--ff1) 70%, var(--text));
 // scrolls inside its card, so the page itself doesn't scroll.
 .dash {
     display: grid;
-    grid-template-columns: repeat(12, minmax(0, 1fr));
+    @include m.even-columns(12, 1rem);
     gap: 1rem;
 
     // Only once the lists sit four across (.span3 below): two by two needs more rows than fit
@@ -71,13 +73,13 @@ $bad: color-mix(in srgb, var(--ff1) 70%, var(--text));
 .kpis {
     grid-column: 1 / -1;
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
+    @include m.fill-columns(11rem, 1rem, 6);
     gap: 1rem;
 
     // Two per row on a phone rather than a column of six
     @media (max-width: 40rem) {
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-        gap: 0.6rem;
+        @include m.even-columns(2, 0.625rem);
+        gap: 0.625rem;
     }
 }
 
@@ -125,7 +127,7 @@ $bad: color-mix(in srgb, var(--ff1) 70%, var(--text));
     min-width: 0;
     min-height: 0;
     overflow-y: auto;
-    padding: 1rem 1.15rem;
+    padding: 1rem 1.125rem;
     border: var(--px) solid var(--border-loud);
     background: var(--surface-2);
 }
@@ -143,21 +145,21 @@ $bad: color-mix(in srgb, var(--ff1) 70%, var(--text));
     }
 
     a {
-        font-size: 0.8rem;
+        font-size: 0.75rem;
     }
 }
 
 .cardNote {
     margin: 0;
-    font-size: 0.8rem;
+    font-size: 0.75rem;
     color: var(--text-muted);
 }
 
 .kpi {
     display: flex;
     flex-direction: column;
-    gap: 0.3rem;
-    padding: 0.85rem 1rem;
+    gap: 0.25rem;
+    padding: 0.875rem 1rem;
     border: var(--px) solid var(--border-loud);
     background: var(--surface-2);
     color: var(--text);
@@ -174,18 +176,18 @@ $bad: color-mix(in srgb, var(--ff1) 70%, var(--text));
 }
 
 .kpiLabel {
-    font-size: 0.6rem;
+    font-size: var(--pixel-sm);
 }
 
 .kpiValue {
     font-family: var(--font-display);
-    font-size: 1.85rem;
+    font-size: 1.875rem;
     line-height: 1.1;
     overflow-wrap: anywhere;
 }
 
 .kpiNote {
-    font-size: 0.8rem;
+    font-size: 0.75rem;
     color: var(--text-muted);
 
     &[data-tone='good'] {
@@ -199,7 +201,7 @@ $bad: color-mix(in srgb, var(--ff1) 70%, var(--text));
 
 .unreachable {
     margin: 0;
-    font-size: 0.85rem;
+    font-size: 0.875rem;
     color: $bad;
 }
 
@@ -207,26 +209,26 @@ $bad: color-mix(in srgb, var(--ff1) 70%, var(--text));
 .totals {
     flex: 1;
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(7rem, 1fr));
+    @include m.fill-columns(7rem, 1rem);
     align-content: space-evenly;
-    gap: 0.9rem 1rem;
+    gap: 0.875rem 1rem;
     margin: 0;
 
     div {
         display: flex;
         flex-direction: column-reverse;
-        gap: 0.1rem;
+        gap: 2px;
     }
 
     dt {
-        font-size: 0.8rem;
+        font-size: 0.75rem;
         color: var(--text-muted);
     }
 
     dd {
         margin: 0;
         font-family: var(--font-display);
-        font-size: 1.35rem;
+        font-size: 1.375rem;
     }
 }
 
@@ -239,13 +241,13 @@ $bad: color-mix(in srgb, var(--ff1) 70%, var(--text));
     display: flex;
     flex-direction: column;
     justify-content: space-between;
-    gap: 0.4rem;
-    font-size: 0.8rem;
+    gap: 0.375rem;
+    font-size: 0.75rem;
 
     li {
         display: grid;
         grid-template-columns: minmax(0, 1fr) auto;
-        gap: 0.2rem 0.75rem;
+        gap: 3px 0.75rem;
         align-items: baseline;
     }
 }
@@ -265,16 +267,16 @@ $bad: color-mix(in srgb, var(--ff1) 70%, var(--text));
 .mini {
     width: 100%;
     border-collapse: collapse;
-    font-size: 0.8rem;
+    font-size: 0.75rem;
 
     th {
         font-family: var(--font-pixel);
-        font-size: 0.6rem;
+        font-size: var(--pixel-sm);
         font-weight: normal;
         text-transform: uppercase;
         color: var(--text-muted);
         text-align: left;
-        padding: 0 0.6rem 0.35rem 0;
+        padding: 0 0.625rem 0.375rem 0;
         border-bottom: 1px solid var(--border);
         
         &.num {
@@ -283,7 +285,7 @@ $bad: color-mix(in srgb, var(--ff1) 70%, var(--text));
     }
 
     td {
-        padding: 0.35rem 0.6rem 0.35rem 0;
+        padding: 0.375rem 0.625rem 0.375rem 0;
         border-bottom: 1px solid var(--border);
         vertical-align: top;
     }
@@ -292,6 +294,20 @@ $bad: color-mix(in srgb, var(--ff1) 70%, var(--text));
         text-align: right;
         font-family: var(--font-mono);
         white-space: nowrap;
+    }
+}
+
+// The warnings table: fixed when/level columns, so the mono timestamps' fractional
+// width doesn't push the pixel-font level column off the pixel grid
+.logTable {
+    table-layout: fixed;
+
+    th:nth-child(1) {
+        width: 6.5rem;
+    }
+
+    th:nth-child(2) {
+        width: 3.5rem;
     }
 }
 
@@ -305,7 +321,7 @@ $bad: color-mix(in srgb, var(--ff1) 70%, var(--text));
 
 .status {
     font-family: var(--font-pixel);
-    font-size: 0.6rem;
+    font-size: var(--pixel-sm);
     text-transform: uppercase;
 
     &[data-tone='good'] {
