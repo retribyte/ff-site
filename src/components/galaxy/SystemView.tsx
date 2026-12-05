@@ -453,6 +453,7 @@ function SystemDiagram({ place, selBodyId, onSelect, onEdit, onAdd, onBack, onFi
                                 ) : (
                                     <>
                                         <circle cx={0} cy={0} r={px + 4} className={styles.pairRing} />
+                                        <circle cx={0} cy={0} r={px / 2} className={styles.orbitLine} style={{ pointerEvents: 'none' }} />
                                         {pair.map((k, j) =>
                                             partner(
                                                 k,
@@ -549,6 +550,8 @@ function SystemDiagram({ place, selBodyId, onSelect, onEdit, onAdd, onBack, onFi
                             ) : (
                                 <>
                                     <circle cx={0} cy={0} r={inner + 3} className={styles.pairRing} />
+                                    {/* The orbit the two planets share round the pair's center, as the center pair of stars draws theirs */}
+                                    <circle cx={0} cy={0} r={pairR} className={styles.orbitLine} style={{ pointerEvents: 'none' }} />
                                     {pair.map((k, j) => {
                                         const kr = partPx(k);
                                         return partner(
@@ -588,9 +591,9 @@ function SystemDiagram({ place, selBodyId, onSelect, onEdit, onAdd, onBack, onFi
                             )}
                             {/* In line the names go beside the bodies, not over and under them, where the next orbits are: the planet's on the left, its moons' on the right */}
                             {inline ? (
-                                <text x={bx - inner - kids.length * MOON_GAP - 10} y={by + 5} textAnchor='end'>{pair.length ? pair.map((k) => k.name).join(' & ') : p.name}</text>
+                                <text x={bx - inner - kids.length * MOON_GAP - 10} y={by + 5} textAnchor='end'>{pair.length && p.unnamed ? pair.map((k) => k.name).join(' & ') : p.name}</text>
                             ) : (
-                                <text x={bx} y={by - inner - 8 - kids.length * MOON_GAP} textAnchor='middle'>{pair.length ? pair.map((k) => k.name).join(' & ') : p.name}</text>
+                                <text x={bx} y={by - inner - 8 - kids.length * MOON_GAP} textAnchor='middle'>{pair.length && p.unnamed ? pair.map((k) => k.name).join(' & ') : p.name}</text>
                             )}
                             {kids.map((m, j) => {
                                 const mr = inner + MOON_GAP * (j + 1);

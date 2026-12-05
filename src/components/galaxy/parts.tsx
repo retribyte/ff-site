@@ -598,10 +598,10 @@ export function designation(b: Body): string {
 }
 
 /** A body's name, with its GU designation after it when it has a name of its own. */
-export function BodyName({ body, paren }: { body: Body; paren?: boolean }) {
+export function BodyName({ body, paren, nameClass }: { body: Body; paren?: boolean; /** Wraps the name in a span of this class. */ nameClass?: string }) {
     return (
         <>
-            {body.name}
+            {nameClass ? <span className={nameClass}>{body.name}</span> : body.name}
             {!body.unnamed && body.gu && <span className={styles.gu}>{paren ? `(${body.gu})` : body.gu}</span>}
         </>
     );
@@ -756,8 +756,11 @@ export function BodyTree({ place, selBodyId, onPick, onOpen }: { place: Place; s
             <button type='button' className={cx(styles.treeRow, selBodyId === b.id && styles.treeRowOn)} style={{ paddingLeft: 8 + depth * 16 }} onClick={() => onPick(b.id)} onDoubleClick={() => onOpen?.(b.id)}>
                 <BodyIcon body={b} />
                 {/* A station's year and iteration are too long for the column, and its full designation follows its name anyway */}
-                {(b.kind !== 'star' || b.letter) && <span className={styles.desig}>{b.kind === 'station' ? '' : designation(b)}</span>}
-                <BodyName body={b} />
+                <span className={styles.desig}>{b.kind === 'station' || (b.kind === 'star' && !b.letter) ? '' : designation(b)}</span>
+                {/* One run of text, so a long designation drops under the name instead of the name breaking */}
+                <span className={styles.treeName}>
+                    <BodyName body={b} nameClass={styles.treeNameText} />
+                </span>
                 <span className={styles.muted}>{kindLabel(b)}</span>
             </button>
             {kids(b.id).length > 0 && <ul>{kids(b.id).map((k) => row(k, depth + 1))}</ul>}
@@ -1154,6 +1157,11 @@ function BodyOptions({ items, here }: { items: { b: Body; p: Place }[]; here: Pl
     );
 }
 
+/** A new station's starting draft: round a star or pair of stars its orbit is in AU, round anything else in km. */
+function stationDraft(round: Body | undefined): BodyDraft {
+    return round && isStarry(round) ? { type: 'artificial', radiusKm: 1, orbit: 1 } : { type: 'artificial', radiusKm: 473, orbit: 42000 };
+}
+
 /** One wizard for everything a member can add, one question at a time. */
 export function CreateFlow({ store, onDone, slot, at: spot, kind: asked }: { store: Store; onDone: () => void; /** Opened from a gap ring: the planet that goes there. */ slot?: PlanetSlot; /** Opened from a spot clicked on the map: where it goes. */ at?: Vec3; /** What to start on, when the button that opened this says. */ kind?: Exclude<CreateKind, 'pair'> }) {
     const sel = store.selBody;
@@ -1184,8 +1192,12 @@ export function CreateFlow({ store, onDone, slot, at: spot, kind: asked }: { sto
 
     // Bodies go into systems the member may change
     const systems = store.places.filter((p) => p.kind === 'system' && store.canEdit(p));
-    // What a moon or station may orbit: a planet, or a pair of planets
+    // What a moon may orbit: a planet, or a pair of planets. A station may also orbit a star, a pair of stars or a moon
+    // (as ff-server allows), and round a star or pair of stars its orbit is in AU
     const planets = systems.flatMap((p) => p.bodies.filter(isSlot).map((b) => ({ b, p })));
+    const mayHoldStation = (b: Body) => b.kind !== 'belt' && b.kind !== 'station';
+    const stationParents = systems.flatMap((p) => p.bodies.filter(mayHoldStation).map((b) => ({ b, p })));
+    const ctxStation = sel && mayHoldStation(sel) ? sel : null;
     const hosts = systems.flatMap((p) => p.bodies.filter(isStarry).map((b) => ({ b, p })));
     const isSatellite = kind === 'moon' || kind === 'station';
     const primaries = systems.flatMap((p) => p.bodies.filter(canCircle).map((b) => ({ b, p })));
@@ -1194,12 +1206,16 @@ export function CreateFlow({ store, onDone, slot, at: spot, kind: asked }: { sto
     const firstHere = (list: { b: Body; p: Place }[]) => list.find((x) => x.p.id === here?.id) ?? list[0];
     const parentPrimary = kind === 'belt' ? (primaries.find((x) => x.b.id === bodyId) ?? firstHere(primaries)) : null;
     const parentHost = kind === 'companion' ? (hosts.find((x) => x.b.id === bodyId) ?? firstHere(hosts)) : null;
-    const parentPlanet = isSatellite ? (planets.find((x) => x.b.id === bodyId) ?? firstHere(planets)) : null;
+    // What a moon or station goes round (for a station, maybe a star)
+    const satParents = kind === 'station' ? stationParents : planets;
+    const parentPlanet = isSatellite ? (satParents.find((x) => x.b.id === bodyId) ?? firstHere(planets) ?? firstHere(satParents)) : null;
+    const satRoundStar = !!parentPlanet && isStarry(parentPlanet.b);
     const parentSystem = kind === 'planet' ? systems.find((p) => p.id === systemId) : null;
     const systemHosts = parentSystem ? parentSystem.bodies.filter(isStarry) : [];
     const planetHost = parentSystem ? (systemHosts.find((b) => b.id === hostId) ?? primaryOf(parentSystem)) : undefined;
     const needsWhere = kind === 'system' || kind === 'landmark' || (kind === 'planet' && !parentSystem);
-    const hostLight: string | Host = kind === 'planet' ? (parentSystem ? (hostOf(parentSystem.bodies, planetHost) ?? 'sunlike') : starType) : 'sunlike';
+    const hostLight: string | Host =
+        kind === 'planet' ? (parentSystem ? (hostOf(parentSystem.bodies, planetHost) ?? 'sunlike') : starType) : satRoundStar ? (hostOf(parentPlanet!.p.bodies, parentPlanet!.b) ?? 'sunlike') : 'sunlike';
     // A planet of a known star, a moon, a belt or a companion star may go by its designation alone
     const nameOptional = (kind === 'planet' && !!parentSystem) || (kind === 'moon' && !!parentPlanet) || (kind === 'belt' && !!parentPrimary) || (kind === 'companion' && !!parentHost);
     // Everything Done needs but the step-3 details; the "Where does it go?" page waits for it too
@@ -1226,9 +1242,12 @@ export function CreateFlow({ store, onDone, slot, at: spot, kind: asked }: { sto
             setBodyId(ctxHost?.id ?? (here && primaryOf(here)?.id) ?? hosts[0]?.b.id ?? null);
             setDraft({ type: 'red_dwarf', radiusKm: 0, orbit: 40 });
         } else if (k === 'moon') setDraft({ type: 'rocky', radiusKm: 1737, orbit: 384400 });
-        else if (k === 'station') setDraft({ type: 'artificial', radiusKm: 473, orbit: 42000 });
-        else setDraft({ type: 'rocky', radiusKm: 6371, orbit: habAU(planetLight()) * 1.1, ...slot });
-        if (k === 'moon' || k === 'station') setBodyId(ctxPlanet?.id ?? firstHere(planets)?.b.id ?? null);
+        else if (k === 'station') {
+            const round = ctxStation ?? firstHere(planets)?.b ?? firstHere(stationParents)?.b;
+            setBodyId(round?.id ?? null);
+            setDraft(stationDraft(round));
+        } else setDraft({ type: 'rocky', radiusKm: 6371, orbit: habAU(planetLight()) * 1.1, ...slot });
+        if (k === 'moon') setBodyId(ctxPlanet?.id ?? firstHere(planets)?.b.id ?? null);
     };
 
     const save = async () => {
@@ -1269,8 +1288,8 @@ export function CreateFlow({ store, onDone, slot, at: spot, kind: asked }: { sto
             ok = !!id;
         } else if (parentPlanet) {
             const type = kind === 'station' ? 'artificial' : draft.type;
-            // Never inside the planet's Roche limit (a station: the planet itself)
-            const orbit = Math.max(draft.orbit, satelliteRange(kind as BodyKind, parentPlanet.b, type)[0]);
+            // Never inside the planet's Roche limit (a station: the planet itself). Round a star the orbit is in AU
+            const orbit = satRoundStar ? draft.orbit : Math.max(draft.orbit, satelliteRange(kind as BodyKind, parentPlanet.b, type)[0]);
             const id = await store.addBody(parentPlanet.p.id, parentPlanet.b.id, { kind: kind as BodyKind, name: called || null, ...draft, orbit, ordinal: null, type });
             if (id) store.openSystem(parentPlanet.p.id, id);
             ok = !!id;
@@ -1306,7 +1325,8 @@ export function CreateFlow({ store, onDone, slot, at: spot, kind: asked }: { sto
     // Started from inside a system (or on a planet or star): where it goes is already known.
     const whereKnown =
         (kind === 'planet' && !!ctxSystem && parentSystem?.id === ctxSystem.id) ||
-        (isSatellite && !!ctxPlanet && parentPlanet?.b.id === ctxPlanet.id) ||
+        (kind === 'moon' && !!ctxPlanet && parentPlanet?.b.id === ctxPlanet.id) ||
+        (kind === 'station' && !!ctxStation && parentPlanet?.b.id === ctxStation.id) ||
         (kind === 'belt' && !!ctxPrimary && parentPrimary?.b.id === ctxPrimary.id) ||
         (kind === 'companion' && !!ctxSystem && parentHost?.p.id === ctxSystem.id && parentHost.b.id === (ctxHost?.id ?? primaryOf(ctxSystem)?.id));
     // Step 1 names the designation only when where it goes is known; else it is picked next, and step 3 shows the designation
@@ -1350,11 +1370,20 @@ export function CreateFlow({ store, onDone, slot, at: spot, kind: asked }: { sto
                     </optgroup>
                 </select>
             ) : (
-                <select value={parentPlanet?.b.id ?? ''} onChange={(e) => setBodyId(Number(e.target.value))}>
-                    <BodyOptions items={planets} here={here} />
+                <select
+                    value={parentPlanet?.b.id ?? ''}
+                    onChange={(e) => {
+                        const id = Number(e.target.value);
+                        setBodyId(id);
+                        // Round a star a station's orbit is in AU, round anything else in km: a switch between the two starts it over
+                        const next = satParents.find((x) => x.b.id === id)?.b;
+                        if (kind === 'station' && next && isStarry(next) !== satRoundStar) setDraft(stationDraft(next));
+                    }}
+                >
+                    <BodyOptions items={satParents} here={here} />
                 </select>
             )}
-            {isSatellite && planets.length === 0 && <p className={styles.muted}>Add its planet first.</p>}
+            {isSatellite && satParents.length === 0 && <p className={styles.muted}>{kind === 'moon' ? 'Add its planet first.' : 'Add its star system first.'}</p>}
             {kind === 'planet' && !parentSystem && name.trim() === '' && <p className={styles.formError}>A planet with no name needs its star: pick its system, or go back and name it.</p>}
         </div>
     );
@@ -1379,8 +1408,8 @@ export function CreateFlow({ store, onDone, slot, at: spot, kind: asked }: { sto
             onChange={(p) => setDraft({ ...draft, ...p })}
             starType={kind === 'belt' ? (parentPrimary ? (hostOf(parentPrimary.p.bodies, parentPrimary.b) ?? 'sunlike') : 'sunlike') : hostLight}
             system={parentSystem ?? undefined}
-            planet={parentPlanet?.b}
-            primary={kind === 'belt' ? parentPrimary?.b : kind === 'companion' ? parentHost?.b : kind === 'planet' ? planetHost : undefined}
+            planet={satRoundStar ? undefined : parentPlanet?.b}
+            primary={kind === 'belt' ? parentPrimary?.b : kind === 'companion' ? parentHost?.b : kind === 'planet' ? planetHost : kind === 'station' ? parentPlanet?.b : undefined}
         />
     );
     const categoryField = kind === 'landmark' && (

@@ -599,7 +599,6 @@
 
 .treeRow {
     display: flex;
-    gap: 8px;
     align-items: center;
     width: 100%;
     padding: 4px 8px;
@@ -610,8 +609,30 @@
     text-align: left;
     cursor: pointer;
 
+    // The space between the icon and the name is the designation column (a moon's letter, a star's), gaps included, and
+    // it gives way first (shrink 1000 to the text's 1), down to 1rem plus its letter, before the name wraps
+    .desig {
+        box-sizing: border-box;
+        flex: 0 1000 calc(1.6em + 16px);
+        min-width: auto;
+        // Never closer than 1rem: the padding stays when the column shrinks to its letter (or to nothing)
+        padding-inline: 0.5rem;
+        text-align: center;
+    }
+
+    .treeName {
+        min-width: 0;
+    }
+
+    // The name moves as one piece (it breaks inside only when it is wider than the row on its own)
+    .treeNameText {
+        display: inline-block;
+        max-width: 100%;
+    }
+
     .muted {
         margin-left: auto;
+        padding-left: 8px;
     }
 
     &:hover {

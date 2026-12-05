@@ -206,7 +206,7 @@ export default function MapApp({ places, start }: { places: ApiPlace[]; /** What
     const found: Hit[] = q
         ? store.places.flatMap((p) => [
               ...(placeTitle(p).toLowerCase().includes(q) ? [placeHit(p)] : []),
-              ...p.bodies.filter((b) => b.kind !== 'star' && ((!b.unnamed && b.name.toLowerCase().includes(q)) || b.gu.toLowerCase().includes(q))).map((b) => ({ p, body: b, label: b.kind === 'barycenter' ? b.gu : b.name, sub: `in ${placeTitle(p)}`, group: b.kind })),
+              ...p.bodies.filter((b) => b.kind !== 'star' && ((!b.unnamed && b.name.toLowerCase().includes(q)) || b.gu.toLowerCase().includes(q))).map((b) => ({ p, body: b, label: b.kind === 'barycenter' && b.unnamed ? b.gu : b.name, sub: `in ${placeTitle(p)}`, group: b.kind })),
           ])
         : region
           ? store.places.filter((p) => (p.precision === 'region' ? p.regionHint === region : regionAt(p.pos) === region)).map(placeHit)
