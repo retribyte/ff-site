@@ -52,6 +52,11 @@ const STAR_GLOW = 30;
 /** How many times a second the bodies step along their orbits. */
 const ORBIT_FPS = 15;
 
+/** How far on screen, in pixels, a body must have moved since its last write before it is written again: a smaller step
+ *  cannot be seen, yet every write makes the browser paint the diagram again. The far planets, whose years are long,
+ *  go many ticks without one. */
+const MIN_STEP_PX = 0.5;
+
 /** How long after the last zoom step the orbits start moving again, in milliseconds. */
 const ZOOM_REST_MS = 300;
 
@@ -65,6 +70,9 @@ const MAX_ZOOM = 6;
 const YEAR_SECONDS = 40;
 /** Seconds a moon as far out as Luna takes to go round. */
 const MONTH_SECONDS = 8;
+
+type Point = [number, number];
+const translateTo = ([x, y]: Point) => `translate(${x.toFixed(2)} ${y.toFixed(2)})`;
 
 function SystemDiagram({ place, selBodyId, onSelect, onEdit, onAdd, onBack, onFits, moving, onMoving }: { place: Place; selBodyId: number | null; onSelect: (id: number | null) => void; onEdit: (id: number) => void; onAdd?: (slot?: PlanetSlot) => void; /** Back to the galaxy. */ onBack: () => void; /** In line: whether the whole drawing clears the open sheet, reported whenever that changes. */ onFits: (fits: boolean) => void; /** Bodies travel round their orbits. */ moving: boolean; onMoving: (on: boolean) => void }) {
     const hostRef = useRef<HTMLDivElement>(null);
@@ -179,15 +187,21 @@ function SystemDiagram({ place, selBodyId, onSelect, onEdit, onAdd, onBack, onFi
     // transforms and `will-change` the browser makes each moving part a layer, as large as what it holds times the
     // zoom and drawn again at every zoom step; that ran LibreWolf to 28 GB and froze the machine (2026-11-16).
     const clock = useRef(0);
-    const movers = useRef(new Map<string, { node: SVGGElement | SVGCircleElement; at: (time: number) => string }>());
-    /** Marks a part that travels: `at` gives its `transform` at a time on the clock. Spread onto the element. */
-    const mover = (key: string, at: (time: number) => string) => ({
-        ref: (node: SVGGElement | SVGCircleElement | null) => {
-            if (node) movers.current.set(key, { node, at });
-            else movers.current.delete(key);
-        },
-        transform: at(clock.current),
-    });
+    // `last` is where the part was last written, so a tick can skip a part that has not moved far enough to see (`MIN_STEP_PX`)
+    const movers = useRef(new Map<string, { node: SVGGElement | SVGCircleElement; at: (time: number) => Point; last: Point }>());
+    /** The zoom the diagram was last drawn at: a step of one unit of the drawing is this many pixels on screen. */
+    const zoomRef = useRef(1);
+    /** Marks a part that travels: `at` gives where it is (relative to what carries it) at a time on the clock. Spread onto the element. */
+    const mover = (key: string, at: (time: number) => Point) => {
+        const here = at(clock.current);
+        return {
+            ref: (node: SVGGElement | SVGCircleElement | null) => {
+                if (node) movers.current.set(key, { node, at, last: here });
+                else movers.current.delete(key);
+            },
+            transform: translateTo(here),
+        };
+    };
     useEffect(() => {
         if (!moving || inline) return;
         let last = performance.now();
@@ -201,7 +215,13 @@ function SystemDiagram({ place, selBodyId, onSelect, onEdit, onAdd, onBack, onFi
             }
             clock.current += Math.min(0.1, (now - last) / 5000);
             last = now;
-            for (const { node, at } of movers.current.values()) node.setAttribute('transform', at(clock.current));
+            const minStep = MIN_STEP_PX / zoomRef.current;
+            for (const m of movers.current.values()) {
+                const p = m.at(clock.current);
+                if (Math.hypot(p[0] - m.last[0], p[1] - m.last[1]) < minStep) continue;
+                m.last = p;
+                m.node.setAttribute('transform', translateTo(p));
+            }
         });
         return () => cancelAnimationFrame(raf);
     }, [moving, inline]);
@@ -220,6 +240,9 @@ function SystemDiagram({ place, selBodyId, onSelect, onEdit, onAdd, onBack, onFi
     const { w: W, h: Hh } = box;
     // Fitted again here, in case the window shrank since the last zoom
     const view = inline ? { k: 1, x: 0, y: 0 } : fit(cam, box);
+    useEffect(() => {
+        zoomRef.current = view.k;
+    });
     // On a wide screen the panels cover the left edge, so the star sits right of center.
     const inset = W > 900 ? 400 : 0;
     const c = { x: inset + (W - inset) / 2, y: inline ? 0 : Hh / 2 };
@@ -327,13 +350,13 @@ function SystemDiagram({ place, selBodyId, onSelect, onEdit, onAdd, onBack, onFi
     const angle = (id: number, index: number) => (((id * 137) % 360) * Math.PI) / 180 + index * 2.39996;
     // Where each is now: counterclockwise, the nearer the faster (Kepler's periods, with the square root taken so the far ones still move)
     const turned = (time: number, seconds: number) => (-time * 2 * Math.PI) / seconds;
-    /** The `transform` that carries a part round (cx, cy) at radius r, once in `seconds`, starting from `from`. */
-    const round = (cx: number, cy: number, r: number, from: number, seconds: number) => (time: number) => {
+    /** Where a part going round (cx, cy) at radius r, once in `seconds`, starting from `from`, is at a time. */
+    const round = (cx: number, cy: number, r: number, from: number, seconds: number) => (time: number): Point => {
         const a = from + turned(time, seconds);
-        return `translate(${(cx + r * Math.cos(a)).toFixed(2)} ${(cy + r * Math.sin(a)).toFixed(2)})`;
+        return [cx + r * Math.cos(a), cy + r * Math.sin(a)];
     };
     /** In line: where a part at radius r from (cx, cy) holds still, along the angle `a` (straight down for planets, sideways for moons). */
-    const held = (cx: number, cy: number, r: number, a: number) => () => `translate(${(cx + r * Math.cos(a)).toFixed(2)} ${(cy + r * Math.sin(a)).toFixed(2)})`;
+    const held = (cx: number, cy: number, r: number, a: number) => (): Point => [cx + r * Math.cos(a), cy + r * Math.sin(a)];
     const planetYear = (index: number) => YEAR_SECONDS * Math.sqrt(yearDays(planets[index].orbit, host ?? 'sunlike') / 365.25);
     const companionYear = (b: Body) => YEAR_SECONDS * Math.sqrt(yearDays(b.orbit, host ?? 'sunlike') / 365.25);
     /** Something round a companion star (`at`, in AU, round a star of light `lum`): a few seconds for the nearest, the far ones slower. */
