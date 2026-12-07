@@ -7,7 +7,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
     COMPOSITIONS, STAR_TYPES, ZONES,
-    bodyColor, componentsOf, describeSize, fmtNum, gravityG, habAU, habitability, hostOf, isSlot, isStarry, lumOf, massEarths, massOf, orbitAU, primaryOf, regionLabel, sectorOf, unitOf, yearDays, zoneOf,
+    bodyColor, componentsOf, describeSize, fmtNum, gravityG, habAU, habitability, hostOf, isSlot, isStarry, lumOf, massEarths, massOf, orbitAU, primaryOf, regionLabel, sectorOf, systemName, unitOf, yearDays, zoneOf,
 } from './data';
 import type { Body, Place } from './data';
 import { BodyFields, BodyIcon, BodyName, SystemDot, BodyPortrait, BodyTexture, BodyTree, DeleteButton, designation, kindLabel, pairOf, RenameRow, TextFields, Travelogue, Writeup, placeTitle } from './parts';
@@ -268,12 +268,14 @@ function SystemDiagram({ place, selBodyId, onSelect, onEdit, onAdd, onBack, onFi
     // Every ring from the star outward: the planets, the star's belts and, for whoever
     // may add, the open numbers inside a planet that is "planet N" (spread evenly, in
     // log distance, between its neighbours).
-    const rings: { planet?: Body; belt?: Body; companion?: Body; index: number; n: number; orbit: number; reach: number; r: number; px: number }[] = [];
+    const rings: { planet?: Body; belt?: Body; companion?: Body; index: number; n: number; orbit: number; between?: [number, number]; reach: number; r: number; px: number }[] = [];
     planets.forEach((p, i) => {
         const before = planets[i - 1];
         const gaps = onAdd ? p.num - (before?.num ?? 0) - 1 : 0;
         const from = before?.orbit ?? p.orbit / 2 ** (gaps + 1);
-        for (let g = 1; g <= gaps; g++) rings.push({ index: i, n: (before?.num ?? 0) + g, orbit: from * (p.orbit / from) ** (g / (gaps + 1)), reach: GAP_REACH, r: 0, px: 0 });
+        // Each open number also carries the orbits either side of it, which a new planet there must stay between
+        const at = (g: number) => from * (p.orbit / from) ** (g / (gaps + 1));
+        for (let g = 1; g <= gaps; g++) rings.push({ index: i, n: (before?.num ?? 0) + g, orbit: at(g), between: [at(g - 1), at(g + 1)], reach: GAP_REACH, r: 0, px: 0 });
         rings.push({ planet: p, index: i, n: p.num, orbit: p.orbit, reach: reach(p), r: 0, px: slotParts(p).discPx });
     });
     for (const b of starBelts) rings.push({ belt: b, index: -1, n: b.num, orbit: b.orbit, reach: BELT_REACH, r: 0, px: 0 });
@@ -318,7 +320,9 @@ function SystemDiagram({ place, selBodyId, onSelect, onEdit, onAdd, onBack, onFi
     // The temperate band (the same bounds as zoneOf)
     const hab = host && !host.hole ? [auToPx(habAU(host) * 0.9), auToPx(habAU(host) * 1.6)] : null;
     // What the open planet numbers are called: the primary's designation (Vortox-A, Vortox-AB) or name
-    const stem = root?.gu || (root && !root.unnamed ? root.name : 'Unnamed');
+    const stem = root?.gu || (root && !root.unnamed ? root.name : (systemName(place) ?? ''));
+    /** An open slot's name: Sol-2, or "planet 2" in a system with nothing to designate from. */
+    const slotName = (n: number) => (stem ? `${stem}-${n}` : `planet ${n}`);
     // Spread around the star by the golden angle, starting somewhere that differs per system.
     const angle = (id: number, index: number) => (((id * 137) % 360) * Math.PI) / 180 + index * 2.39996;
     // Where each is now: counterclockwise, the nearer the faster (Kepler's periods, with the square root taken so the far ones still move)
@@ -521,12 +525,12 @@ function SystemDiagram({ place, selBodyId, onSelect, onEdit, onAdd, onBack, onFi
                     if (!p) {
                         // Labelled at the top of its ring, where "+ add a planet" is, and holding still
                         return (
-                            <g key={`gap${ring.n}`} className={styles.addRing} onClick={(e) => (e.stopPropagation(), onAdd?.({ ordinal: ring.n, orbit: ring.orbit }))}>
+                            <g key={`gap${ring.n}`} className={styles.addRing} onClick={(e) => (e.stopPropagation(), onAdd?.({ ordinal: ring.n, orbit: ring.orbit, between: ring.between }))}>
                                 <circle cx={c.x} cy={c.y} r={r} className={styles.orbitHit} style={{ strokeWidth: GAP_REACH * 1.6 }} />
                                 <circle cx={c.x} cy={c.y} r={r} />
-                                <title>Add {stem}-{ring.n}</title>
+                                <title>Add {slotName(ring.n)}</title>
                                 {/* Squeezed rings (a phone) have no room for a label each */}
-                                {over <= 1.5 && <text x={c.x} y={inline ? c.y + r + 4 : c.y - r + 4} textAnchor='middle'>+ add {stem}-{ring.n}</text>}
+                                {over <= 1.5 && <text x={c.x} y={inline ? c.y + r + 4 : c.y - r + 4} textAnchor='middle'>+ add {slotName(ring.n)}</text>}
                             </g>
                         );
                     }
@@ -907,7 +911,7 @@ export default function SystemView({ store, place, onAdd }: { store: Store; plac
                         {editing && mine ? <TextFields key={place.id} store={store} place={place} body={null} /> : <Writeup of={place} />}
                         {place.placeholder && mine && !editing && <RenameRow store={store} place={place} />}
                         <div className={styles.telemetry}>
-                            <Row label='Region' value={regionLabel(place)} />
+                            <Row label='Region' value={regionLabel(place, 'full')} />
                             <Row label='Position' value={place.precision === 'region' ? 'not pinned down' : sectorOf(place.pos)} />
                             <Row label={root?.kind === 'barycenter' ? 'Stars' : 'Star'} value={root?.kind === 'barycenter' ? pairOf(place, root) : (STAR_TYPES[root?.type ?? '']?.label ?? 'none')} />
                             {place.bodies.filter((b) => b.kind === 'star').length > 1 && <Row label='Stars in all' value={place.bodies.filter((b) => b.kind === 'star').length} />}

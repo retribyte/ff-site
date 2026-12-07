@@ -1081,6 +1081,13 @@ button.fieldReadout {
     flex: none;
 }
 
+// Listing results with no place open: as tall as its results, up to the whole column (it shrinks before the buttons under it)
+.cSearchTall {
+    flex: 0 1 auto;
+    min-height: 0;
+    max-height: none;
+}
+
 .cSheet {
     position: relative;
     flex: 0 1 auto;
@@ -1116,17 +1123,48 @@ button.fieldReadout {
     flex-direction: column;
     gap: 6px;
 
-    h4 {
-        margin: 0;
-        padding: 2px 8px;
-        color: var(--text-muted);
-        border-bottom: 1px dashed var(--border);
+    .bodyIcon {
+        margin-right: 0.25rem;
+    }
+
+    mark {
+        background: none;
+        color: var(--accent-2);
     }
 
     p {
         margin: 0;
         padding: 0 8px;
     }
+}
+
+.hitRow {
+    padding-block: 5px;
+}
+
+// The name over what it is and where; the wiki article's picture, when it has one, at the right
+.hitText {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-width: 0;
+}
+
+.hitSub {
+    overflow: hidden;
+    color: var(--text-muted);
+    font-size: 0.75rem;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.hitThumb {
+    flex: none;
+    width: 2rem;
+    height: 2rem;
+    object-fit: cover;
+    margin-left: 0.5rem;
+    border: 1px solid var(--border);
 }
 
 .cModalWrap {

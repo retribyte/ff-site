@@ -94,7 +94,7 @@ export function useGalaxyStore(initial: ApiPlace[], start: Address) {
     const [selBodyId, setSelBodyId] = useState<number | null>(start.bodyId);
     const [level, setLevel] = useState<'galaxy' | 'system'>(start.level);
     const [view, setView] = useState<ViewMode>('tilt');
-    const [layers, setLayers] = useState<Layers>({ galaxy: true, territories: true, rim: true, grid: true, octants: false, bearings: true, labels: true, transit: false });
+    const [layers, setLayers] = useState<Layers>({ galaxy: true, territories: true, rim: false, grid: true, octants: false, bearings: true, labels: true, transit: false });
     // How strongly the starfield shows behind the map, 0 to 1 (full strength is dizzying to turn in)
     const [sky, setSky] = useState(DEFAULT_SKY);
     // Bodies travel round their orbits in the system view

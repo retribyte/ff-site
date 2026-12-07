@@ -9,10 +9,10 @@ import RichText from '@/components/RichText';
 import WikiLink from '@/components/WikiLink';
 import { decodeEntities } from '@/lib/html';
 import { seasonOrder } from '@/lib/seasons';
-import { isValidSlug } from '@/lib/slug';
+import { isValidSlug, slugify } from '@/lib/slug';
 import {
-    BELT_TYPES, BELT_WIDTH_RANGE, PAIR_PLANET_RANGE, PAIR_PLANET_REFS, PAIR_STAR_RANGE, PAIR_STAR_REFS, BELT_WIDTH_REFS, COMPOSITIONS, LANDMARK_CATEGORIES, MOON_ORBIT_REFS, ORBIT_RANGE, ORBIT_REFS, REGIONS, RING_WIDTH_RANGE, RING_WIDTH_REFS, SIZE_RANGE, SIZE_REFS, STAR_TYPES, ZONES,
-    beltDraft, beltWidthMax, bodyColor, describeSize, fmtNum, fromT, fullAddress, gravityG, habAU, lifted, planetNumber, randomPointIn, regionAt, regionLabel, letters, ringRange, roman, satelliteRange, stationMark, wouldBe, wouldPair, hostOf, isSlot, isStarry, massOf, massEarths, orbitAU, primaryOf, unitOf, sectorOf, toT, yearDays, zoneOf,
+    BELT_TYPES, BELT_WIDTH_RANGE, MOON_ORBIT_RANGE, PAIR_PLANET_RANGE, PAIR_PLANET_REFS, PAIR_STAR_RANGE, PAIR_STAR_REFS, BELT_WIDTH_REFS, COMPOSITIONS, LANDMARK_CATEGORIES, MOON_ORBIT_REFS, ORBIT_RANGE, ORBIT_REFS, REGIONS, RING_WIDTH_RANGE, RING_WIDTH_REFS, SIZE_RANGE, SIZE_REFS, STAR_TYPES, ZONES,
+    beltDraft, beltWidthMax, bodyColor, describeSize, fmtNum, fromT, fullAddress, gravityG, habAU, lifted, planetNumber, randomPointIn, regionAt, regionLabel, letters, ringRange, roman, satelliteRange, stationMark, wouldBe, wouldPair, hostOf, isSlot, isStarry, massOf, massEarths, orbitAU, primaryOf, unitOf, sectorOf, toT, vary, yearDays, zoneOf, placeTitle,
 } from './data';
 import type { Body, BodyKind, Draft, Host, Place, Ref, RegionKey, Vec3 } from './data';
 import type { Store, TextPatch, Where } from './store';
@@ -133,7 +133,7 @@ function ScaleInput({ label, value, onChange, refs, range, readout, starType, si
             {sizes ? (
                 <div className={styles.lineup}>
                     {refs.map((r) => (
-                        <button key={r.key} type='button' className={cx(nearest.key === r.key && styles.lineupOn)} onClick={() => onChange(r.value)} title={`Like ${r.label}`}>
+                        <button key={r.key} type='button' className={cx(nearest.key === r.key && styles.lineupOn)} onClick={() => onChange(vary(r.value, refs, range))} title={`Like ${r.label}`}>
                             <i style={{ width: 6 + 40 * toT(r.value, range), height: 6 + 40 * toT(r.value, range) }} />
                             <span>{r.label.replace('the ', '')}</span>
                         </button>
@@ -184,6 +184,8 @@ export interface BodyDraft {
 export interface PlanetSlot {
     ordinal: number;
     orbit: number;
+    /** The orbits either side of the open number, which a planet there must stay between. */
+    between?: [number, number];
 }
 
 /** "This is planet N": steps up from the number the planet's orbit gives it, for one whose inner neighbours are not on the map. */
@@ -427,7 +429,7 @@ export function Writeup({ of }: { of: Place | Body }) {
     );
 }
 
-/** Name, description and wiki slug of a place (`body` null) or of one body. Each field is saved when it is left. */
+/** Name, description and slug of a place (`body` null) or of one body. Each field is saved when it is left. */
 export function TextFields({ store, place, body }: { store: Store; place: Place; body: Body | null }) {
     const of = body ?? place;
     const saved = {
@@ -441,6 +443,8 @@ export function TextFields({ store, place, body }: { store: Store; place: Place;
     // yet"), and a planet or moon, which then goes by its designation
     const nameless = body ? body.kind !== 'station' : place.kind === 'system';
 
+    // The slug its name gives (as ff-server makes one for a new name), or an unnamed body's designation: the box's placeholder
+    const generated = slugify(body ? (body.unnamed ? body.gu : body.name) : place.placeholder ? '' : place.name);
     const send = (fields: TextPatch & { category?: string }) => (body ? store.editBody(place.id, body.id, fields) : store.editPlace(place.id, fields));
     async function commit(key: 'name' | 'description' | 'slug') {
         const value = key === 'description' ? draft[key] : draft[key].trim();
@@ -478,8 +482,8 @@ export function TextFields({ store, place, body }: { store: Store; place: Place;
                 <textarea value={draft.description} onChange={(e) => setDraft({ ...draft, description: e.target.value })} onBlur={() => void commit('description')} rows={4} maxLength={5000} />
             </label>
             <label className={styles.field}>
-                <span className='pixel-label'>Wiki slug</span>
-                <input {...field('slug')} placeholder='lowercase_with_underscores' spellCheck={false} aria-invalid={slugError} />
+                <span className='pixel-label'>Slug identifier</span>
+                <input {...field('slug')} placeholder={generated || 'lowercase_with_underscores'} spellCheck={false} aria-invalid={slugError} />
                 {slugError && <span className={styles.fieldError}>Lowercase letters and digits, joined by underscores</span>}
             </label>
         </div>
@@ -589,7 +593,7 @@ function EpisodePicker({ store, taken, onPick, onClose }: { store: Store; taken:
 export function designation(b: Body): string {
     if (b.kind === 'star') return b.letter ?? '';
     // A pair of stars by its stars' letters (AB); a pair of planets says its number in its kind
-    if (b.kind === 'barycenter') return b.type === 'stars' && b.gu ? b.gu.slice(b.gu.lastIndexOf('-') + 1) : '';
+    if (b.kind === 'barycenter') return b.type === 'stars' ? (b.letter ?? '') : '';
     if (b.kind === 'belt') return `${roman(b.num)}${b.sub ? `.${b.sub}` : ''}`;
     if (b.kind === 'moon') return letters(b.num);
     // Only when the station is designated: its year and iteration mean nothing without its primary's part
@@ -826,9 +830,9 @@ export function PlaceFacts({ place }: { place: Place }) {
     return (
         <dl className={styles.facts}>
             <dt>Region</dt>
-            <dd>{regionLabel(place)}</dd>
+            <dd>{regionLabel(place, 'full')}</dd>
             <dt>Position</dt>
-            <dd>{place.precision === 'region' ? `Somewhere in ${regionLabel(place)} (not pinned down)` : sectorOf(place.pos)}</dd>
+            <dd>{place.precision === 'region' ? `Somewhere in ${regionLabel(place, 'phrase')} (not pinned down)` : sectorOf(place.pos)}</dd>
             {place.precision === 'exact' && (
                 <>
                     <dt>Address</dt>
@@ -1162,6 +1166,35 @@ function stationDraft(round: Body | undefined): BodyDraft {
     return round && isStarry(round) ? { type: 'artificial', radiusKm: 1, orbit: 1 } : { type: 'artificial', radiusKm: 473, orbit: 42000 };
 }
 
+/**
+ * A new body's starting size, orbit and width, each moved a little (`vary`) so that bodies left at the defaults do not
+ * all come out alike. `round` is what it goes round (a belt's star, planet or moon), `light` what lights a planet's
+ * orbit (its default stays in the temperate band), `between` the orbits a planet in an open number must stay between.
+ */
+function fresh(kind: Exclude<CreateKind, 'pair'>, d: BodyDraft, { round, light, between }: { round?: Body; light?: string | Host; between?: [number, number] } = {}): BodyDraft {
+    const out = { ...d };
+    const sized = (refs: Ref[]) => {
+        if (d.radiusKm >= SIZE_RANGE[0] && d.radiusKm <= SIZE_RANGE[1]) out.radiusKm = vary(d.radiusKm, refs, SIZE_RANGE);
+    };
+    if (kind === 'planet') {
+        sized(SIZE_REFS.slice(1));
+        const hab = habAU(light ?? 'sunlike');
+        out.orbit = vary(d.orbit, ORBIT_REFS, between ?? [Math.max(ORBIT_RANGE[0], hab * 0.95), Math.min(ORBIT_RANGE[1], hab * 1.5)]);
+    } else if (kind === 'moon' || kind === 'station') {
+        if (kind === 'moon') sized(SIZE_REFS.slice(0, 4));
+        // A station round a star or pair of stars is a planet's distance away, in AU
+        out.orbit = round && isStarry(round) ? vary(d.orbit, ORBIT_REFS, ORBIT_RANGE) : vary(d.orbit, MOON_ORBIT_REFS, MOON_ORBIT_RANGE);
+    } else if (kind === 'companion') {
+        out.orbit = vary(d.orbit, ORBIT_REFS, ORBIT_RANGE);
+    } else if (kind === 'belt') {
+        const ring = round && !isStarry(round) ? round : null;
+        const range: [number, number] = ring ? ringRange(ring) : ORBIT_RANGE;
+        out.orbit = vary(Math.max(d.orbit, range[0]), ring ? MOON_ORBIT_REFS.filter((r) => r.value > range[0] * 1.15 && r.value <= range[1]) : ORBIT_REFS, range);
+        out.width = Math.min(vary(d.width ?? 1, ring ? RING_WIDTH_REFS : BELT_WIDTH_REFS, ring ? RING_WIDTH_RANGE : BELT_WIDTH_RANGE), beltWidthMax(out.orbit, ring ? ring.radiusKm : 0));
+    }
+    return out;
+}
+
 /** One wizard for everything a member can add, one question at a time. */
 export function CreateFlow({ store, onDone, slot, at: spot, kind: asked }: { store: Store; onDone: () => void; /** Opened from a gap ring: the planet that goes there. */ slot?: PlanetSlot; /** Opened from a spot clicked on the map: where it goes. */ at?: Vec3; /** What to start on, when the button that opened this says. */ kind?: Exclude<CreateKind, 'pair'> }) {
     const sel = store.selBody;
@@ -1184,8 +1217,18 @@ export function CreateFlow({ store, onDone, slot, at: spot, kind: asked }: { sto
     const [where, setWhere] = useState<Where | null>(() => (spot ? { pos: lifted(spot), precision: 'exact' } : null));
     const [starType, setStarType] = useState('sunlike');
     const [category, setCategory] = useState('landmark');
-    const [draft, setDraft] = useState<BodyDraft>(
-        asked === 'belt' ? beltDraft(ctxPrimary ?? undefined) : asked === 'companion' ? { type: 'red_dwarf', radiusKm: 0, orbit: 40 } : ctxPlanet ? { type: 'rocky', radiusKm: 1737, orbit: 384400 } : { type: 'rocky', radiusKm: 6371, orbit: 1, ...slot },
+    // A slot's planet keeps its number and starts on its orbit, moved no nearer either neighbour than the slot allows
+    const { between: slotBetween, ...slotAt } = slot ?? {};
+    const [draft, setDraft] = useState<BodyDraft>(() =>
+        asked === 'belt'
+            ? fresh('belt', beltDraft(ctxPrimary ?? undefined), { round: ctxPrimary ?? undefined })
+            : asked === 'companion'
+              ? fresh('companion', { type: 'red_dwarf', radiusKm: 0, orbit: 40 })
+              : ctxPlanet
+                ? fresh('moon', { type: 'rocky', radiusKm: 1737, orbit: 384400 })
+                : ((light: string | Host) => fresh('planet', { type: 'rocky', radiusKm: 6371, orbit: habAU(light) * 1.1, ...slotAt }, { light, between: slotBetween }))(
+                      ctxSystem ? (hostOf(ctxSystem.bodies, ctxHost ?? primaryOf(ctxSystem)) ?? 'sunlike') : 'sunlike',
+                  ),
     );
     const [step, setStep] = useState(0);
     const [saving, setSaving] = useState(false);
@@ -1237,16 +1280,16 @@ export function CreateFlow({ store, onDone, slot, at: spot, kind: asked }: { sto
         if (k === 'belt') {
             const primary = ctxPrimary ?? (here && primaryOf(here)) ?? firstHere(primaries)?.b;
             setBodyId(primary?.id ?? null);
-            setDraft(beltDraft(primary));
+            setDraft(fresh('belt', beltDraft(primary), { round: primary }));
         } else if (k === 'companion') {
             setBodyId(ctxHost?.id ?? (here && primaryOf(here)?.id) ?? hosts[0]?.b.id ?? null);
-            setDraft({ type: 'red_dwarf', radiusKm: 0, orbit: 40 });
-        } else if (k === 'moon') setDraft({ type: 'rocky', radiusKm: 1737, orbit: 384400 });
+            setDraft(fresh('companion', { type: 'red_dwarf', radiusKm: 0, orbit: 40 }));
+        } else if (k === 'moon') setDraft(fresh('moon', { type: 'rocky', radiusKm: 1737, orbit: 384400 }));
         else if (k === 'station') {
             const round = ctxStation ?? firstHere(planets)?.b ?? firstHere(stationParents)?.b;
             setBodyId(round?.id ?? null);
-            setDraft(stationDraft(round));
-        } else setDraft({ type: 'rocky', radiusKm: 6371, orbit: habAU(planetLight()) * 1.1, ...slot });
+            setDraft(fresh('station', stationDraft(round), { round }));
+        } else setDraft(fresh('planet', { type: 'rocky', radiusKm: 6371, orbit: habAU(planetLight()) * 1.1, ...slotAt }, { light: planetLight(), between: slotBetween }));
         if (k === 'moon') setBodyId(ctxPlanet?.id ?? firstHere(planets)?.b.id ?? null);
     };
 
@@ -1345,7 +1388,7 @@ export function CreateFlow({ store, onDone, slot, at: spot, kind: asked }: { sto
         <div className={styles.field}>
             <div className={styles.fieldHead}><span className='pixel-label'>Circles</span></div>
             {/* A star's belt is measured in AU and a ring in km, so a new choice starts the belt over */}
-            <select value={parentPrimary?.b.id ?? ''} onChange={(e) => (setBodyId(Number(e.target.value)), setDraft(beltDraft(primaries.find((x) => x.b.id === Number(e.target.value))?.b)))}>
+            <select value={parentPrimary?.b.id ?? ''} onChange={(e) => (setBodyId(Number(e.target.value)), setDraft(((b) => fresh('belt', beltDraft(b), { round: b }))(primaries.find((x) => x.b.id === Number(e.target.value))?.b)))}>
                 <BodyOptions items={primaries} here={here} />
             </select>
             {primaries.length === 0 && <p className={styles.muted}>Add its star system first.</p>}
@@ -1377,7 +1420,7 @@ export function CreateFlow({ store, onDone, slot, at: spot, kind: asked }: { sto
                         setBodyId(id);
                         // Round a star a station's orbit is in AU, round anything else in km: a switch between the two starts it over
                         const next = satParents.find((x) => x.b.id === id)?.b;
-                        if (kind === 'station' && next && isStarry(next) !== satRoundStar) setDraft(stationDraft(next));
+                        if (kind === 'station' && next && isStarry(next) !== satRoundStar) setDraft(fresh('station', stationDraft(next), { round: next }));
                     }}
                 >
                     <BodyOptions items={satParents} here={here} />
@@ -1460,8 +1503,9 @@ export function PairFlow({ store, onDone }: { store: Store; onDone: () => void }
     const stars = body?.kind === 'star';
     const [name, setName] = useState('');
     const [type, setType] = useState(stars ? 'red_dwarf' : 'rocky');
-    const [radiusKm, setRadiusKm] = useState(body && !stars ? body.radiusKm * 0.5 : 3000);
-    const [apart, setApart] = useState(stars ? 0.5 : 20000);
+    // Varied (`vary`) like the add wizard's defaults, so pairs left at them do not all come out alike
+    const [radiusKm, setRadiusKm] = useState(() => vary(body && !stars ? body.radiusKm * 0.5 : 3000, SIZE_REFS.slice(1), SIZE_RANGE));
+    const [apart, setApart] = useState(() => (stars ? vary(0.5, PAIR_STAR_REFS, PAIR_STAR_RANGE) : vary(20000, PAIR_PLANET_REFS, PAIR_PLANET_RANGE)));
     const [both, setBoth] = useState(true);
     const [saving, setSaving] = useState(false);
     if (!place || !body) return null;
@@ -1483,10 +1527,13 @@ export function PairFlow({ store, onDone }: { store: Store; onDone: () => void }
             <p className={styles.muted}>The two will orbit a point between them, the heavier nearer; {stars ? 'its planets count from both' : 'they share one planet number'}.</p>
             <div className={styles.field}>
                 <input className={styles.nameInput} value={name} onChange={(e) => setName(e.target.value)} placeholder={`Its companion ${stars ? 'star' : 'planet'}`} aria-label='Name' maxLength={100} autoFocus />
-                <p className={styles.muted}>
-                    {name.trim() ? 'Its designation will be ' : 'With no name it goes by its designation, '}
-                    <b>{named.companion}</b>, and {body.name} {named.body === body.gu ? 'keeps' : 'becomes'} <b>{named.body}</b>.
-                </p>
+                {/* A system with nothing to designate from (an unnamed star, no system name) gives none */}
+                {named.companion && (
+                    <p className={styles.muted}>
+                        {name.trim() ? 'Its designation will be ' : 'With no name it goes by its designation, '}
+                        <b>{named.companion}</b>, and {body.name} {named.body === body.gu ? 'keeps' : 'becomes'} <b>{named.body}</b>.
+                    </p>
+                )}
             </div>
             <div className={styles.field}>
                 <div className={styles.fieldHead}><span className='pixel-label'>{stars ? 'Kind of star' : 'Type'}</span></div>
@@ -1522,7 +1569,4 @@ export function PairFlow({ store, onDone }: { store: Store; onDone: () => void }
     );
 }
 
-export function placeTitle(place: Place): string {
-    const planet = place.bodies.find((b) => b.kind === 'planet' && !b.unnamed);
-    return place.placeholder && planet ? `${planet.name}'s system` : place.name;
-}
+export { placeTitle } from './data';

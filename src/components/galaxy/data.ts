@@ -92,6 +92,8 @@ export interface WikiInfo {
     /** The article's first paragraph. */
     intro?: string;
     faction?: string;
+    /** How many wiki articles link to it (0 until ff-server's cache refresh has counted them). */
+    links: number;
 }
 
 function wikiInfo(wiki: WikiData | null | undefined): WikiInfo | undefined {
@@ -106,6 +108,7 @@ function wikiInfo(wiki: WikiData | null | undefined): WikiInfo | undefined {
         image: image?.startsWith('https://') ? image : undefined,
         intro: text(wiki.intro)?.split(/\n+/)[0],
         faction: text(wiki.faction),
+        links: typeof wiki.links_here === 'number' ? wiki.links_here : 0,
     };
 }
 
@@ -289,7 +292,10 @@ const AU_KM = 1.496e8;
 export function designate(bodies: Body[], systemName: string | null = null): Body[] {
     const root = bodies.find((b) => b.parentId === null);
     const multi = bodies.filter((b) => b.kind === 'star').length > 1;
-    const stem = root && !root.unnamed ? root.name : (systemName ?? 'Unnamed');
+    // With nothing to start from (an unnamed star and no system name) nothing gets a designation: "Unnamed-1" tells
+    // nobody anything. The counting still runs, for the numbers and letters (`num`, `letter`) the lists show.
+    const anonymous = !(root && !root.unnamed) && !systemName;
+    const stem = root && !root.unnamed ? root.name : (systemName ?? '');
     const out = new Map<number, { num: number; sub?: number; letter?: string; gu: string; ring?: boolean }>();
     const kids = (parent: Body, kind: BodyKind) => bodies.filter((b) => b.parentId === parent.id && b.kind === kind).sort(byOrbit);
     const heaviest = byMass(bodies);
@@ -338,7 +344,7 @@ export function designate(bodies: Body[], systemName: string | null = null): Bod
     };
     for (const p of bodies.filter(isStarry)) {
         const pre = prefix(p);
-        if (multi) out.set(p.id, { num: 0, letter: starLetter.get(p.id), gu: pre });
+        if (multi) out.set(p.id, { num: 0, letter: p.kind === 'star' ? starLetter.get(p.id) : pairLetters(p), gu: pre });
         let n = 0;
         const owned: { orbit: number; num: number }[] = [];
         for (const slot of bodies.filter((b) => b.parentId === p.id && isSlot(b)).sort(byOrbit)) {
@@ -364,7 +370,8 @@ export function designate(bodies: Body[], systemName: string | null = null): Bod
     const unnamed = (b: Body, d: { gu: string; ring?: boolean }) =>
         d.gu || (b.kind === 'star' ? 'Unnamed star' : b.kind === 'barycenter' ? 'Unnamed pair' : `Unnamed ${b.kind === 'belt' ? (d.ring ? 'ring' : 'belt') : b.kind}`);
     return bodies.map((b) => {
-        const d = out.get(b.id) ?? { num: 0, gu: '' };
+        const d = { ...(out.get(b.id) ?? { num: 0, gu: '' }) };
+        if (anonymous) d.gu = '';
         const reach = b.kind === 'barycenter' ? Math.max(0, ...componentsOf(bodies, b).map((k) => (b.type === 'stars' ? k.orbit * AU_KM : k.orbit + k.radiusKm))) : b.radiusKm;
         // An unnamed body nothing designated still needs something to read
         const lead = (k: Body): Body => (k.kind === 'barycenter' ? (componentsOf(bodies, k).sort(heaviest).map(lead)[0] ?? k) : k);
@@ -633,9 +640,15 @@ export function randomPointIn(region: RegionKey): Vec3 {
     return [0, 0, 0];
 }
 
-export function regionLabel(place: Place): string {
+/**
+ * The region a place is in: `short` (GU space) where room is tight, `full` (Galactic Union space, Outer Rim) as a
+ * value of its own, `phrase` (Galactic Union space, the Outer Rim) inside a sentence.
+ */
+export function regionLabel(place: Place, form: 'short' | 'full' | 'phrase' = 'short'): string {
     const key = place.precision === 'region' && place.regionHint ? place.regionHint : regionAt(place.pos);
-    return key ? REGIONS[key].short : 'Unclaimed space';
+    if (!key) return form === 'phrase' ? 'unclaimed space' : 'Unclaimed space';
+    if (form === 'short') return REGIONS[key].short;
+    return form === 'full' ? REGIONS[key].name.replace(/^the /, '') : REGIONS[key].name;
 }
 
 // ---------- "Numbers nobody knows": reference scales ----------
@@ -645,6 +658,36 @@ export interface Ref {
     value: number;
     /** On a crowded scale its name is the first to go (the tick stays): the Roche limit, a term members do not care about. */
     minor?: boolean;
+}
+
+/**
+ * A value near `value` but not on it. Without this nearly every new body would get one of the few sizes and orbits the
+ * reference buttons and the defaults give. It moves on the log scale the scales are drawn on, a random 20% to 60% of
+ * the way to where another reference would be the nearest one (and never more than half a factor of e), so a body
+ * made "like Earth" still reads as like Earth. On a scale with no references it moves by up to a third either way.
+ * Kept inside `within` (the scale's range, or the neighbours an orbit must stay between), to 3 significant figures.
+ */
+export function vary(value: number, refs: Ref[], within: [number, number], rnd: () => number = Math.random): number {
+    const ln = Math.log(Math.max(within[0], Math.min(within[1], value)));
+    const at = refs.map((r) => Math.log(r.value)).sort((a, b) => a - b);
+    let room: [number, number];
+    if (at.length === 0) room = [0.3, 0.3];
+    else {
+        // The cell of the reference nearest the value: halfway (on the log scale) to the next reference each side, an
+        // end reference mirroring its one neighbour, a lone reference reaching half a factor of e
+        const i = at.reduce((best, a, k) => (Math.abs(a - ln) < Math.abs(at[best] - ln) ? k : best), 0);
+        const below = i > 0 ? (at[i] - at[i - 1]) / 2 : i + 1 < at.length ? (at[i + 1] - at[i]) / 2 : 0.5;
+        const above = i + 1 < at.length ? (at[i + 1] - at[i]) / 2 : below;
+        room = [Math.max(0, ln - (at[i] - below)), Math.max(0, at[i] + above - ln)];
+    }
+    // Inside `within`, kept a little off its edges so the result never lands on a neighbour's orbit
+    const lo = Math.log(within[0]);
+    const hi = Math.log(within[1]);
+    room = [Math.min(room[0], (ln - lo) * 0.9), Math.min(room[1], (hi - ln) * 0.9)].map((r) => Math.max(0, Math.min(0.5, r))) as [number, number];
+    // Up or down at random, unless one side has (next to) no room
+    const up = room[0] < 0.02 ? true : room[1] < 0.02 ? false : rnd() < 0.5;
+    const by = (up ? room[1] : -room[0]) * (0.2 + 0.4 * rnd());
+    return Number(Math.exp(ln + by).toPrecision(3));
 }
 
 /** Radius references, km. */
@@ -766,6 +809,12 @@ export function satelliteRange(kind: BodyKind, planet: { radiusKm: number; type:
 export const primaryOf = (place: Place) => place.bodies.find((b) => b.parentId === null);
 
 /** The star that stands for the system (its marker's color, its header): the primary, or the heaviest star of the primary pair. */
+/** What a place is called: its name, or for a system whose star has none, "Lakos's system" after its first named planet. */
+export function placeTitle(place: Place): string {
+    const planet = place.bodies.find((b) => b.kind === 'planet' && !b.unnamed);
+    return place.placeholder && planet ? `${planet.name}'s system` : place.name;
+}
+
 export function starOf(place: Place): Body | undefined {
     let b = primaryOf(place);
     while (b?.kind === 'barycenter') b = componentsOf(place.bodies, b).sort(byMass(place.bodies))[0];

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { designate, letters, roman, type Body, type BodyKind } from './data';
+import { designate, letters, MOON_ORBIT_REFS, ORBIT_REFS, roman, SIZE_REFS, vary, type Body, type BodyKind, type Ref } from './data';
 
 let nextId = 1;
 function body(kind: BodyKind, parentId: number | null, orbit: number, extra: Partial<Body> = {}): Body {
@@ -131,10 +131,53 @@ describe('designate with several stars', () => {
         expect(out[all.id]).toBe('Tri-ABC');
     });
 
+    it('gives nothing a designation when there is nothing to designate from', () => {
+        const star = body('star', null, 0);
+        const planet = body('planet', star.id, 1, named('Lakos'));
+        const moon = body('moon', planet.id, 1000);
+        const out = designate([star, planet, moon]);
+        expect(out.map((b) => b.gu)).toEqual(['', '', '']);
+        expect(out.map((b) => b.num)).toEqual([0, 1, 1]);
+        expect(out[2].name).toBe('Unnamed moon');
+    });
+
     it('leaves a single star unlettered', () => {
         const sol = body('star', null, 0, named('Sol'));
         const earth = body('planet', sol.id, 1, { ordinal: 3 });
         const out = gu(designate([sol, earth]));
         expect([out[sol.id], out[earth.id]]).toEqual(['', 'Sol-3']);
+    });
+});
+
+describe('vary', () => {
+    const nearest = (v: number, refs: Ref[]) => refs.reduce((best, r) => (Math.abs(Math.log(v / r.value)) < Math.abs(Math.log(v / best.value)) ? r : best), refs[0]);
+    const lineups: [string, Ref[]][] = [
+        ['planet sizes', SIZE_REFS.slice(1)],
+        ['moon sizes', SIZE_REFS.slice(0, 4)],
+        ['planet orbits', ORBIT_REFS],
+        ['moon orbits', MOON_ORBIT_REFS],
+    ];
+    it.each(lineups)('keeps a pick from the %s lineup nearest the button picked, and moves it at least 4%%', (_, refs) => {
+        for (const r of refs) {
+            for (let k = 0; k < 400; k++) {
+                const v = vary(r.value, refs, [1e-3, 1e9]);
+                expect(nearest(v, refs).key).toBe(r.key);
+                expect(Math.abs(Math.log(v / r.value))).toBeGreaterThan(0.04);
+                expect(Math.abs(Math.log(v / r.value))).toBeLessThanOrEqual(0.5);
+            }
+        }
+    });
+
+    it('stays between the bounds it is given', () => {
+        for (let k = 0; k < 400; k++) {
+            const v = vary(2, ORBIT_REFS, [1.8, 2.3]);
+            expect(v).toBeGreaterThan(1.8);
+            expect(v).toBeLessThan(2.3);
+        }
+    });
+
+    it('moves along a scale with no references', () => {
+        const v = vary(100, [], [1, 1e4], () => 0.99);
+        expect(v).not.toBe(100);
     });
 });

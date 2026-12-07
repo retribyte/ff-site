@@ -3,13 +3,15 @@
 // The galaxy map: a search box and a side sheet over the full-bleed galaxy, the
 // view settings panel, the add wizard, and the full-screen view of one system.
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
-import { OCTS, REGIONS, regionAt, regionLabel, starOf } from './data';
-import type { Address, ApiPlace, Body, Place, RegionKey, Vec3 } from './data';
+import { OCTS, REGIONS, starOf } from './data';
+import { regionHits, searchHits } from './search';
+import type { Hit } from './search';
+import type { Address, ApiPlace, RegionKey, Vec3 } from './data';
 import GalaxyScene, { DOUBLE_TAP_MS } from './GalaxyScene';
 import type { Layers } from './GalaxyScene';
-import { BodyIcon, CreateFlow, LandmarkIcon, PairFlow, SelectionDetail, placeTitle } from './parts';
+import { BodyIcon, CreateFlow, LandmarkIcon, PairFlow, SelectionDetail } from './parts';
 import type { CreateKind, PlanetSlot } from './parts';
 import SystemView from './SystemView';
 import { useGalaxyStore } from './store';
@@ -143,28 +145,18 @@ interface Creating {
     kind?: CreateKind;
 }
 
-/** One search result: a place, or a body inside one. */
-interface Hit {
-    p: Place;
-    body: Body | null;
-    label: string;
-    sub: string;
-    /** Key of HIT_GROUPS. */
-    group: string;
+/** The text with the first place the query matches in it marked. */
+function Marked({ text, q }: { text: string; q: string }) {
+    const at = q ? text.toLowerCase().indexOf(q) : -1;
+    if (at < 0) return <>{text}</>;
+    return (
+        <>
+            {text.slice(0, at)}
+            <mark>{text.slice(at, at + q.length)}</mark>
+            {text.slice(at + q.length)}
+        </>
+    );
 }
-
-// The order results are listed in, each under its heading
-const HIT_GROUPS: [key: string, title: string][] = [
-    ['system', 'Systems'],
-    ['planet', 'Planets'],
-    ['moon', 'Moons'],
-    ['station', 'Stations'],
-    ['belt', 'Belts and rings'],
-    ['barycenter', 'Pairs'],
-    ['cluster', 'Clusters'],
-    ['nebula', 'Nebulae'],
-    ['landmark', 'Landmarks'],
-];
 
 function HitIcon({ hit }: { hit: Hit }) {
     if (hit.body) return <BodyIcon body={hit.body} />;
@@ -189,6 +181,21 @@ export default function MapApp({ places, start }: { places: ApiPlace[]; /** What
         window.addEventListener('keydown', onKey);
         return () => window.removeEventListener('keydown', onKey);
     }, [creating, store.placing]);
+    // Typing on the galaxy with nothing picked goes into the search box: focused on the key's way down, so the letter
+    // itself lands in it
+    const searchBox = useRef<HTMLInputElement>(null);
+    const typingFree = store.level === 'galaxy' && !store.selPlace && !creating && !store.placing;
+    useEffect(() => {
+        if (!typingFree) return;
+        const onKey = (e: KeyboardEvent) => {
+            if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || e.key.length !== 1 || e.key === ' ') return;
+            const at = e.target as HTMLElement | null;
+            if (at?.closest('input, textarea, select, [contenteditable], dialog') || document.activeElement === searchBox.current) return;
+            searchBox.current?.focus();
+        };
+        window.addEventListener('keydown', onKey);
+        return () => window.removeEventListener('keydown', onKey);
+    }, [typingFree]);
     const [narrow, setNarrow] = useState<boolean | null>(null);
     // Phones: the view settings, opened from their button; holds the selection they were opened under, so picking a place folds them away
     const [settingsFor, setSettingsFor] = useState<number | null>(null);
@@ -202,16 +209,8 @@ export default function MapApp({ places, start }: { places: ApiPlace[]; /** What
     }, []);
 
     const q = query.trim().toLowerCase();
-    const placeHit = (p: Place): Hit => ({ p, body: null, label: placeTitle(p), sub: regionLabel(p), group: p.kind === 'system' ? 'system' : (p.category ?? 'landmark') });
-    const found: Hit[] = q
-        ? store.places.flatMap((p) => [
-              ...(placeTitle(p).toLowerCase().includes(q) ? [placeHit(p)] : []),
-              ...p.bodies.filter((b) => b.kind !== 'star' && ((!b.unnamed && b.name.toLowerCase().includes(q)) || b.gu.toLowerCase().includes(q))).map((b) => ({ p, body: b, label: b.kind === 'barycenter' && b.unnamed ? b.gu : b.name, sub: `in ${placeTitle(p)}`, group: b.kind })),
-          ])
-        : region
-          ? store.places.filter((p) => (p.precision === 'region' ? p.regionHint === region : regionAt(p.pos) === region)).map(placeHit)
-          : [];
-    const groups = HIT_GROUPS.map(([key, title]) => ({ title, hits: found.filter((h) => h.group === key) })).filter((g) => g.hits.length > 0);
+    // A typed query and a region chip each give one list, best first
+    const found: Hit[] = q ? searchHits(store.places, q).slice(0, 60) : region ? regionHits(store.places, region) : [];
     const place = store.selPlace;
     const inSystem = store.level === 'system' && place?.kind === 'system';
     // Phones: the sheet waits out the double-tap interval before it opens on a new pick, as the camera does, so it
@@ -272,8 +271,9 @@ export default function MapApp({ places, start }: { places: ApiPlace[]; /** What
             {!inSystem && (
                 <>
                     <div className={styles.cLeft}>
-                        <div className={cx('pixel-panel', styles.cSearch, styles.fade)}>
-                            <input className={styles.search} value={query} onChange={(e) => (setQuery(e.target.value), setRegion(null))} placeholder='Search the galaxy' aria-label='Search the galaxy' />
+                        {/* While it lists results it takes all the height the column has (the add button keeps its own), until a place's sheet needs room */}
+                        <div className={cx('pixel-panel', styles.cSearch, (q || region) && !(place && sheetOpen) && styles.cSearchTall, styles.fade)}>
+                            <input ref={searchBox} className={styles.search} value={query} onChange={(e) => (setQuery(e.target.value), setRegion(null))} placeholder='Search the galaxy' aria-label='Search the galaxy' />
                             <div className={styles.chips}>
                                 {(Object.keys(REGIONS) as RegionKey[]).map((key) => (
                                     <button key={key} type='button' className={cx(styles.chip, region === key && styles.chipOn)} style={{ '--chip': REGIONS[key].color } as React.CSSProperties} onClick={() => (setRegion(region === key ? null : key), setQuery(''))}>
@@ -284,22 +284,22 @@ export default function MapApp({ places, start }: { places: ApiPlace[]; /** What
                             {(q || region) && (
                                 <div className={styles.hits}>
                                     {found.length === 0 && <p className={styles.muted}>Nothing there yet.</p>}
-                                    {groups.map((g) => (
-                                        <section key={g.title}>
-                                            <h4 className='pixel-label'>{g.title}</h4>
-                                            <ul className={styles.tree}>
-                                                {g.hits.map((h) => (
-                                                    <li key={`${h.p.id}-${h.body?.id ?? 0}`}>
-                                                        <button type='button' className={styles.treeRow} onClick={() => ((h.body ? store.openSystem(h.p.id, h.body.id) : store.select(h.p.id)), setQuery(''), setRegion(null))}>
-                                                            <HitIcon hit={h} />
-                                                            {h.label}
-                                                            <span className={styles.muted}>{h.sub}</span>
-                                                        </button>
-                                                    </li>
-                                                ))}
-                                            </ul>
-                                        </section>
-                                    ))}
+                                    <ul className={styles.tree}>
+                                        {found.map((h) => (
+                                            <li key={`${h.p.id}-${h.body?.id ?? 0}`}>
+                                                <button type='button' className={cx(styles.treeRow, styles.hitRow)} onClick={() => ((h.body ? store.openSystem(h.p.id, h.body.id) : store.select(h.p.id)), setQuery(''), setRegion(null))}>
+                                                    <HitIcon hit={h} />
+                                                    <span className={styles.hitText}>
+                                                        <span className={styles.hitName}><Marked text={h.label} q={q} /></span>
+                                                        <span className={styles.hitSub}>{h.sub}</span>
+                                                    </span>
+                                                    {/* The wiki article's picture (the site has no image optimizer: images are unoptimized everywhere) */}
+                                                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                                                    {(h.body ?? h.p).wiki?.image && <img className={styles.hitThumb} src={(h.body ?? h.p).wiki!.image} alt='' loading='lazy' onError={(e) => (e.currentTarget.style.display = 'none')} />}
+                                                </button>
+                                            </li>
+                                        ))}
+                                    </ul>
                                 </div>
                             )}
                         </div>
