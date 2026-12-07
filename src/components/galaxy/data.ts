@@ -528,7 +528,7 @@ const TERR_RGB: [RegionKey, number, number, number][] = [
 const TW = 400;
 const TH = 300;
 let terrPixels: Uint8ClampedArray | null = null;
-/** 0 = none, else index + 1 into TERR_RGB. Gaps in the LR hatching are filled from neighbours. */
+/** 0 = none, else index + 1 into TERR_RGB. Stray gaps inside a territory are filled from neighbours. */
 let terrMap: Uint8Array | null = null;
 const terrCells: Record<string, number[]> = { gu: [], ade: [], lr: [] };
 

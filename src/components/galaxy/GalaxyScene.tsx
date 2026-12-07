@@ -22,8 +22,6 @@ export interface Layers {
     grid: boolean;
     /** Colored octant slabs and octant names. */
     octants: boolean;
-    /** Galactic bar and the way to Andromeda. */
-    bearings: boolean;
     /** Names beside the place markers. */
     labels: boolean;
     /** The arms and the Bakree and Omega routes as colored transit lines. */
@@ -324,7 +322,7 @@ function cloudLayer(): { target: THREE.WebGLRenderTarget; sheet: THREE.Mesh } {
     return { target, sheet };
 }
 
-type Groups = Record<'galaxy' | 'grid' | 'octants' | 'ring' | 'terr' | 'rim' | 'bearings' | 'transit', THREE.Object3D>;
+type Groups = Record<'galaxy' | 'grid' | 'octants' | 'ring' | 'terr' | 'rim' | 'transit', THREE.Object3D>;
 
 /** Everything the map draws, one group per layer. `onTerritories` runs once the territory picture has loaded into its group. */
 function buildWorld(fontDisplay: string, onTerritories?: () => void): Groups {
@@ -335,19 +333,13 @@ function buildWorld(fontDisplay: string, onTerritories?: () => void): Groups {
     const rim = buildRim();
     const terr = new THREE.Group();
     terr.rotation.z = MAP_ROT;
+    // Each name at the deepest point inside its territory (in territories.png, the plane's own frame), as large as
+    // the territory has room for; the Republic's is narrow, so its name takes two lines
     terr.add(
-        textSprite('Galactic Union', REGIONS.gu.color, fontDisplay, [-5.5, 16, 1.2], 3),
-        textSprite('ADE', REGIONS.ade.color, fontDisplay, [23.2, -6.4, 1.2], 3),
-        textSprite('Llamanian Republic', REGIONS.lr.color, fontDisplay, [-0.3, -23, 1.2], 3),
+        textSprite('Galactic Union', REGIONS.gu.color, fontDisplay, [-3, 18.2, 1.2], 8),
+        textSprite('ADE', REGIONS.ade.color, fontDisplay, [22.2, -5.5, 1.2], 7),
+        textSprite('Llamanian\nRepublic', REGIONS.lr.color, fontDisplay, [0.7, -16.2, 1.2], 4),
     );
-    const bearings = new THREE.Group();
-    // (import ANDROMEDA_DIR from './data' to bring these back)
-    // const and = new THREE.Vector3(ANDROMEDA_DIR[0], ANDROMEDA_DIR[1], 0);
-    // bearings.add(
-        // new THREE.ArrowHelper(and, and.clone().multiplyScalar(47), 8, 0x8792a8, 2, 1.2),
-        // textSprite('toward Andromeda', '#8792a8', fontDisplay, [and.x * 60, and.y * 60, 1.5], 3),
-        // textSprite('Galactic bar', '#8792a8', fontDisplay, [3.5, 13, 1.6], 2.6),
-    // );
     new THREE.TextureLoader().load('/galaxy/territories.png', (tex) => {
         const plane = new THREE.Mesh(
             new THREE.PlaneGeometry(800 / PPK, 600 / PPK),
@@ -365,7 +357,7 @@ function buildWorld(fontDisplay: string, onTerritories?: () => void): Groups {
         );
         grid.add(box);
     }
-    return { galaxy, rim, terr, grid, octants, ring, bearings, transit: buildTransit(fontDisplay) };
+    return { galaxy, rim, terr, grid, octants, ring, transit: buildTransit(fontDisplay) };
 }
 
 /** A flat colored band along a path on the plane, like a line on a transit map. */
@@ -542,7 +534,6 @@ export function renderStill(size: number, fontDisplay: string): Promise<string> 
             });
         });
         groups.octants.visible = false;
-        groups.bearings.visible = false;
         groups.transit.visible = false;
         scene.add(...Object.values(groups));
     });
@@ -596,10 +587,12 @@ function declutter(spots: Spot[]) {
 }
 
 /** Text that lives in the scene (so it sits under the place markers and scales with the map). */
+/** A name that always faces the camera; `scale` is the height of one line in klyr, and `\n` starts another line. */
 function textSprite(text: string, color: string, font: string, at: [number, number, number], scale: number): THREE.Sprite {
+    const lines = text.split('\n');
     const c = document.createElement('canvas');
     c.width = 768;
-    c.height = 128;
+    c.height = 128 * lines.length;
     const g = c.getContext('2d')!;
     g.font = `600 58px ${font}`;
     g.fillStyle = color;
@@ -607,9 +600,10 @@ function textSprite(text: string, color: string, font: string, at: [number, numb
     g.textBaseline = 'middle';
     g.shadowColor = 'rgba(0,0,0,.95)';
     g.shadowBlur = 14;
-    g.fillText(text, 384, 64);
+    // Lines closer than a full line apart, as set type is
+    lines.forEach((line, i) => g.fillText(line, 384, c.height / 2 + (i - (lines.length - 1) / 2) * 76));
     const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), transparent: true, depthWrite: false, depthTest: false }));
-    sp.scale.set(scale * 6, scale, 1);
+    sp.scale.set(scale * 6, scale * lines.length, 1);
     sp.position.set(...at);
     sp.renderOrder = 5;
     return sp;
@@ -972,7 +966,6 @@ export default function GalaxyScene({ places, selectedId, onSelect, view, layers
         g.grid.visible = layers.grid && !layers.octants;
         g.octants.visible = layers.octants;
         g.ring.visible = layers.grid || layers.octants || layers.galaxy;
-        g.bearings.visible = layers.bearings;
         g.transit.visible = layers.transit;
     }, [layers]);
 

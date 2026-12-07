@@ -21,16 +21,43 @@ import styles from './galaxy.module.scss';
 const cx = (...names: (string | false | null | undefined)[]) => names.filter(Boolean).join(' ');
 
 // Listed top of the stack first, like layers in a paint program.
-const LAYER_ROWS: { key: keyof Layers; label: string; swatch: string; hint: string }[] = [
-    { key: 'labels', label: 'Place names', swatch: '#dce4f1', hint: 'Names beside systems and landmarks' },
+const LAYER_ROWS: { key: keyof Layers; label: string; swatch: string | React.ReactNode; hint: string }[] = [
+    { key: 'labels', label: 'Place names', swatch: <span className={styles.layerSwatchText}>Aa</span>, hint: 'Names beside systems and landmarks' },
     { key: 'transit', label: 'Arm lines', swatch: 'linear-gradient(90deg, #ff2fd6 0 25%, #ffe600 0 50%, #22e02a 0 75%, #2f8cff 0)', hint: 'The spiral arms as colored lines, with the Bakree and Omega routes' },
-    { key: 'bearings', label: 'Bearings', swatch: '#8792a8', hint: 'The galactic bar and the way to Andromeda' },
     { key: 'octants', label: 'Octants', swatch: 'conic-gradient(#4f8ff0 0 25%, #e9c24a 0 50%, #45c27a 0 75%, #e8584f 0)', hint: 'The eight colored octant slabs and their names' },
-    { key: 'grid', label: 'Sector grid', swatch: '#5d6779', hint: 'Sectors, 5 klyr to a square' },
+    { key: 'grid', label: 'Sector grid', swatch: <GridSwatch />, hint: 'Sectors, 5 klyr to a square' },
     { key: 'rim', label: 'Outer Rim', swatch: REGIONS.rim.color, hint: 'Sectors centered 38 klyr or more from Sagittarius A' },
     { key: 'territories', label: 'Territories', swatch: `linear-gradient(90deg, ${REGIONS.gu.color} 0 33%, ${REGIONS.ade.color} 0 66%, ${REGIONS.lr.color} 0)`, hint: 'Galactic Union, ADE and Llamanian Republic space' },
-    { key: 'galaxy', label: 'Galaxy', swatch: 'radial-gradient(#ffe2b4, #5a6ea8 60%, #1a2238)', hint: 'The shape of the Milky Way' },
+    { key: 'galaxy', label: 'Galaxy', swatch: <GalaxySwirl />, hint: 'The shape of the Milky Way' },
 ];
+
+/** The Sector grid layer's swatch: three squares by three, in 1 px lines. */
+function GridSwatch() {
+    // Drawn in whole pixels: lines on the half pixel stay one pixel wide and sharp
+    const at = [0.5, 4.5, 8.5, 12.5];
+    return (
+        <svg className={styles.layerSwatchGrid} width='13' height='13' viewBox='0 0 13 13' shapeRendering='crispEdges' aria-hidden>
+            {at.map((v) => (
+                <g key={v} stroke='#8792a8' strokeWidth='1'>
+                    <line x1={v} y1='0' x2={v} y2='13' />
+                    <line x1='0' y1={v} x2='13' y2={v} />
+                </g>
+            ))}
+        </svg>
+    );
+}
+
+/** The Galaxy layer's swatch: a warm core with two blue arms winding out of it, in the colors the disc is painted in. */
+function GalaxySwirl() {
+    return (
+        <svg className={styles.layerSwatchIcon} width='12' height='12' viewBox='0 0 12 12' aria-hidden>
+            {/* Two arms, each turned half a turn from the other, winding out clockwise */}
+            <path d='M6 6C6 4 8 3 9.5 4C11 5 10.6 8.2 8.4 9.8' fill='none' stroke='#7f93cf' strokeWidth='1.5' strokeLinecap='round' />
+            <path d='M6 6C6 8 4 9 2.5 8C1 7 1.4 3.8 3.6 2.2' fill='none' stroke='#7f93cf' strokeWidth='1.5' strokeLinecap='round' />
+            <circle cx='6' cy='6' r='1.7' fill='#ffe2b4' />
+        </svg>
+    );
+}
 
 // The view buttons' pictures. Every slanted edge is isometric: one unit up for two across.
 const ICON = { fill: 'none', stroke: 'currentColor', strokeWidth: 2, strokeLinejoin: 'miter' as const, 'aria-hidden': true };
@@ -84,7 +111,7 @@ function LayerList({ store }: { store: Store }) {
                 <li key={row.key}>
                     <label title={row.hint}>
                         <input type='checkbox' checked={store.layers[row.key]} onChange={(e) => set(row.key, e.target.checked)} />
-                        <i className={styles.layerSwatch} style={{ background: row.swatch }} />
+                        {typeof row.swatch === 'string' ? <i className={styles.layerSwatch} style={{ background: row.swatch }} /> : row.swatch}
                         {row.label}
                     </label>
                     {row.key === 'octants' && store.layers.octants && (

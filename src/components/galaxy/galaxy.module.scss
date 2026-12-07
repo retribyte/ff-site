@@ -1237,6 +1237,31 @@ button.fieldReadout {
     border: 1px solid var(--border-loud);
 }
 
+// A swatch that is a picture (the Galaxy layer's swirl): the same box, no frame
+.layerSwatchIcon {
+    flex: none;
+    width: 12px;
+    height: 12px;
+}
+
+// The grid's swatch keeps its 13 px so each line stays one sharp pixel, taking the 12 px of the others
+.layerSwatchGrid {
+    flex: none;
+    margin-right: -1px;
+}
+
+// The Place names layer's swatch: a bold "Aa" in the labels' color, in the same box
+.layerSwatchText {
+    flex: none;
+    width: 12px;
+    color: #dce4f1;
+    font-size: 10px;
+    font-weight: 700;
+    line-height: 12px;
+    text-align: center;
+    letter-spacing: -0.5px;
+}
+
 .layerLegend {
     display: grid;
     grid-template-columns: repeat(4, minmax(0, auto));
