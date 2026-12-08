@@ -134,6 +134,20 @@ function LayerList({ store }: { store: Store }) {
     );
 }
 
+/** Whether a system's marker is its star and name or its most notable planet, moon or station (`featuredBody`). */
+function MarkerChoice({ store }: { store: Store }) {
+    const set = (planets: boolean) => store.setLayers({ ...store.layers, planets });
+    return (
+        <div className={styles.markerChoice}>
+            Markers
+            <div className={styles.seg} role='group' aria-label='Markers'>
+                <button type='button' aria-pressed={!store.layers.planets} onClick={() => set(false)} title='Each system as its star, under its own name'>Star</button>
+                <button type='button' aria-pressed={store.layers.planets} onClick={() => set(true)} title='Each system as its most notable planet, moon or station, under that name'>Planet</button>
+            </div>
+        </div>
+    );
+}
+
 /** How strongly the starfield shows: at full strength it is dizzying to turn in. */
 function SkySlider({ store }: { store: Store }) {
     return (
@@ -154,13 +168,12 @@ export function ViewSettings({ store }: { store: Store }) {
                 <span aria-hidden>{open ? '▾' : '▸'}</span>
             </button>
             {open && <LayerList store={store} />}
-            {!store.still && (
-                <div className={styles.viewPanelView}>
-                    <span className='pixel-label'>View</span>
-                    <ViewButtons store={store} />
-                    <SkySlider store={store} />
-                </div>
-            )}
+            <div className={styles.viewPanelView}>
+                <span className='pixel-label'>View</span>
+                {!store.still && <ViewButtons store={store} />}
+                <MarkerChoice store={store} />
+                {!store.still && <SkySlider store={store} />}
+            </div>
         </section>
     );
 }
@@ -341,7 +354,10 @@ export default function MapApp({ places, start }: { places: ApiPlace[]; /** What
                         {narrow && !store.placing && settingsOpen && (
                             <section className={cx('pixel-panel', styles.viewPanel, styles.fade)} aria-label='View settings'>
                                 <LayerList store={store} />
-                                {!store.still && <div className={styles.viewPanelView}><SkySlider store={store} /></div>}
+                                <div className={styles.viewPanelView}>
+                                    <MarkerChoice store={store} />
+                                    {!store.still && <SkySlider store={store} />}
+                                </div>
                             </section>
                         )}
                         {place && sheetOpen && !store.placing && (

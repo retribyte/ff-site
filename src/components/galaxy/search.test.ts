@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Body, Place, WikiInfo } from './data';
-import { matchScore, placeWhat, regionHits, searchHits } from './search';
+import { featuredBody, matchScore, placeWhat, regionHits, searchHits } from './search';
 
 let nextId = 1;
 const wiki = (links = 0): WikiInfo => ({ page: 'Page', links });
@@ -84,5 +84,32 @@ describe('regionHits', () => {
         expect(hits.find((h) => h.label === 'Domoleáin')?.sub).toBe('Rocky planet in Araia');
         expect(placeWhat(sol)).toBe('Sun-like star of Earth');
         expect(placeWhat(lonely)).toBe('Red dwarf star');
+    });
+});
+
+describe('featuredBody', () => {
+    const tag = { id: 1, creatorId: 1, episodeSlug: 'ff2_01', episode: null } as unknown as Body['travelogue'][number];
+
+    it('picks the most notable planet, moon or station', () => {
+        const qa = place('Qa', [body('star', 'Qa'), body('planet', 'Vimbu', { wiki: wiki(1), num: 1 }), body('planet', 'Vimba', { wiki: wiki(9), num: 2 })]);
+        expect(featuredBody(qa)?.name).toBe('Vimba');
+    });
+
+    it('lets a famous moon or station stand for its system', () => {
+        const milban = place('Milbanar', [body('star', 'Milbanar'), body('planet', 'Milbanar-1', { unnamed: true, num: 1 }), body('moon', 'Milban', { wiki: wiki(3) })]);
+        expect(featuredBody(milban)?.name).toBe('Milban');
+        const kyl = place('Kyl', [body('star', 'Kyl'), body('planet', 'Kyl-2', { unnamed: true, num: 2 }), body('station', 'KYL Trade Center', { travelogue: [tag] })]);
+        expect(featuredBody(kyl)?.name).toBe('KYL Trade Center');
+    });
+
+    it('takes the lowest numbered planet among equals, and a planet over a moon', () => {
+        const plain = place('Plain', [body('star', 'Plain'), body('moon', 'Ab', { num: 1 }), body('planet', 'Cee', { num: 3 }), body('planet', 'Bee', { num: 2 })]);
+        expect(featuredBody(plain)?.name).toBe('Bee');
+    });
+
+    it('keeps the star for a landmark, a system with nothing to show, or a system more notable than its bodies', () => {
+        expect(featuredBody(place('Gate', [], { kind: 'landmark' }))).toBeNull();
+        expect(featuredBody(place('Lonely', [body('star', 'Lonely'), body('belt', 'Lonely-I')]))).toBeNull();
+        expect(featuredBody(place('Sol', [body('star', 'Sol'), body('planet', 'Solace', { num: 3 })], { wiki: wiki() }))).toBeNull();
     });
 });

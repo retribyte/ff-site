@@ -778,10 +778,14 @@ export const STAR_TYPES: Record<string, { label: string; color: string; lum: num
 export const COMPOSITIONS: Record<string, { label: string; color: string; density: number }> = {
     rocky: { label: 'Rocky', color: '#b98a64', density: 1 },
     ocean: { label: 'Ocean', color: '#3f8fd6', density: 0.9 },
+    gaia: { label: 'Gaia', color: '#3fa0a8', density: 1 },
+    forest: { label: 'Forest', color: '#4f9a3c', density: 1 },
     desert: { label: 'Desert', color: '#d9a954', density: 1 },
     ice: { label: 'Ice', color: '#bfe3f2', density: 0.35 },
+    hell: { label: 'Hell', color: '#d4531c', density: 1.1 },
     gas: { label: 'Gas giant', color: '#d8a878', density: 0.24 },
-    artificial: { label: 'Artificial', color: '#9aa3b8', density: 0.1 },
+    // A station's hull, or a planet or moon built over (a shell): stations never show a mass, so it weighs as rock
+    artificial: { label: 'Artificial', color: '#9aa3b8', density: 1 },
 };
 
 /**
@@ -824,6 +828,11 @@ export function starOf(place: Place): Body | undefined {
 /** Whether the place or anything in it has a wiki page (the map draws a system without one smaller). */
 export function onWiki(place: Place): boolean {
     return !!place.wiki || place.bodies.some((b) => b.wiki);
+}
+
+/** Whether an episode went there: a travelogue tag on the place itself or on any of its bodies. */
+export function visited(place: Place): boolean {
+    return place.travelogue.length > 0 || place.bodies.some((b) => b.travelogue.length > 0);
 }
 
 /** What lights and holds a body's orbit: a star, or both stars of a pair. */
@@ -916,14 +925,18 @@ export function habitability(place: Place, body: Body): number | null {
     const zoneScore = zone === 'temperate' ? 1 : zone === 'hot' || zone === 'cold' ? 0.45 : 0.05;
     const g = gravityG(body);
     const gravScore = body.kind === 'station' ? 1 : g >= 0.5 && g <= 1.5 ? 1 : g < 0.5 ? Math.max(0.15, g / 0.5) : Math.max(0.1, 1.5 / g);
-    const comp: Record<string, number> = { ocean: 1, rocky: 0.8, desert: 0.7, ice: 0.4, gas: 0, artificial: 0.75 };
+    const comp: Record<string, number> = { gaia: 1, ocean: 1, forest: 0.95, rocky: 0.8, desert: 0.7, ice: 0.4, hell: 0.05, gas: 0, artificial: 0.75 };
     return Math.round(100 * zoneScore * gravScore * (comp[body.type] ?? 0.5));
 }
 
 export const fmtNum = (v: number) => (v > 0 && v < 0.01 ? v.toPrecision(1) : v >= 100 ? Math.round(v).toLocaleString('en-US') : v >= 10 ? v.toFixed(1) : v.toFixed(2));
 
 export function bodyColor(b: Body): string {
-    if (b.color) return b.color;
+    // A Gaia world's own color is its land's (`landColor`); its seas keep the type's
+    if (b.color && b.type !== 'gaia') return b.color;
     if (b.kind === 'star') return STAR_TYPES[b.type]?.color ?? '#ffe9a8';
     return COMPOSITIONS[b.type]?.color ?? '#9aa3b8';
 }
+
+/** A Gaia world's land: the body's own color when it has one, else green. */
+export const landColor = (b: Body) => b.color ?? 'rgba(92, 168, 74, 0.9)';

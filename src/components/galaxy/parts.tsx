@@ -12,10 +12,11 @@ import { seasonOrder } from '@/lib/seasons';
 import { isValidSlug, slugify } from '@/lib/slug';
 import {
     BELT_TYPES, BELT_WIDTH_RANGE, MOON_ORBIT_RANGE, PAIR_PLANET_RANGE, PAIR_PLANET_REFS, PAIR_STAR_RANGE, PAIR_STAR_REFS, BELT_WIDTH_REFS, COMPOSITIONS, LANDMARK_CATEGORIES, MOON_ORBIT_REFS, ORBIT_RANGE, ORBIT_REFS, REGIONS, RING_WIDTH_RANGE, RING_WIDTH_REFS, SIZE_RANGE, SIZE_REFS, STAR_TYPES, ZONES,
-    beltDraft, beltWidthMax, bodyColor, describeSize, fmtNum, fromT, fullAddress, gravityG, habAU, lifted, planetNumber, randomPointIn, regionAt, regionLabel, letters, ringRange, roman, satelliteRange, stationMark, wouldBe, wouldPair, hostOf, isSlot, isStarry, massOf, massEarths, orbitAU, primaryOf, unitOf, sectorOf, toT, vary, yearDays, zoneOf, placeTitle,
+    beltDraft, beltWidthMax, bodyColor, landColor, describeSize, fmtNum, fromT, fullAddress, gravityG, habAU, lifted, planetNumber, randomPointIn, regionAt, regionLabel, letters, ringRange, roman, satelliteRange, stationMark, wouldBe, wouldPair, hostOf, isSlot, isStarry, massOf, massEarths, orbitAU, primaryOf, unitOf, sectorOf, toT, vary, yearDays, zoneOf, placeTitle,
 } from './data';
 import type { Body, BodyKind, Draft, Host, Place, Ref, RegionKey, Vec3 } from './data';
-import type { Store, TextPatch, Where } from './store';
+import type { Store, Where } from './store';
+import ColourInput from '@/components/ColourInput';
 import styles from './galaxy.module.scss';
 
 const cx = (...names: (string | false | null | undefined)[]) => names.filter(Boolean).join(' ');
@@ -360,7 +361,7 @@ export function BodyFields({ kind, draft, onChange, starType, system, selfId, pl
                 <div className={styles.field}>
                     <div className={styles.fieldHead}><span className='pixel-label'>Type</span></div>
                     <div className={styles.chips}>
-                        {Object.entries(COMPOSITIONS).filter(([key]) => key !== 'artificial').map(([key, comp]) => (
+                        {Object.entries(COMPOSITIONS).map(([key, comp]) => (
                             <button key={key} type='button' className={cx(styles.chip, draft.type === key && styles.chipOn)} style={{ '--chip': comp.color } as React.CSSProperties} onClick={() => onChange(kind === 'moon' && planet ? { type: key, orbit: Math.max(draft.orbit, satelliteRange(kind, planet, key)[0]) } : { type: key })}>
                                 <i className={styles.chipDot} />{comp.label}
                             </button>
@@ -437,27 +438,17 @@ export function TextFields({ store, place, body }: { store: Store; place: Place;
         description: decodeEntities(of.note ?? ''),
         slug: of.slug ?? '',
     };
-    const [draft, setDraft] = useState(saved);
-    const [slugError, setSlugError] = useState(false);
-    // A name may be empty where the map allows it: a system and its star ("not named
-    // yet"), and a planet or moon, which then goes by its designation
+    const value = (key: 'name' | 'description' | 'slug') => store.draft[key] ?? saved[key];
+    const slug = value('slug').trim();
+    // A name may be empty where the map allows it: a system and its star ("not named yet"), and a planet or moon, which
+    // then goes by its designation
     const nameless = body ? body.kind !== 'station' : place.kind === 'system';
 
     // The slug its name gives (as ff-server makes one for a new name), or an unnamed body's designation: the box's placeholder
     const generated = slugify(body ? (body.unnamed ? body.gu : body.name) : place.placeholder ? '' : place.name);
-    const send = (fields: TextPatch & { category?: string }) => (body ? store.editBody(place.id, body.id, fields) : store.editPlace(place.id, fields));
-    async function commit(key: 'name' | 'description' | 'slug') {
-        const value = key === 'description' ? draft[key] : draft[key].trim();
-        setSlugError(false);
-        if (value === saved[key]) return setDraft({ ...draft, [key]: value });
-        if (key === 'slug' && value && !isValidSlug(value)) return setSlugError(true);
-        if ((key === 'name' && !value && !nameless) || !(await send({ [key]: value }))) setDraft({ ...draft, [key]: saved[key] });
-    }
     const field = (key: 'name' | 'slug') => ({
-        value: draft[key],
-        onChange: (e: React.ChangeEvent<HTMLInputElement>) => setDraft({ ...draft, [key]: e.target.value }),
-        onBlur: () => void commit(key),
-        onKeyDown: (e: React.KeyboardEvent<HTMLInputElement>) => e.key === 'Enter' && e.currentTarget.blur(),
+        value: value(key),
+        onChange: (e: React.ChangeEvent<HTMLInputElement>) => store.draftEdit({ [key]: e.target.value }),
         maxLength: 100,
     });
 
@@ -465,12 +456,12 @@ export function TextFields({ store, place, body }: { store: Store; place: Place;
         <div className={styles.textFields}>
             <label className={styles.field}>
                 <span className='pixel-label'>Name</span>
-                <input {...field('name')} placeholder={!nameless ? undefined : body?.gu || 'Not named yet'} />
+                <input {...field('name')} placeholder={!nameless ? undefined : body?.gu || 'Not named yet'} aria-invalid={!nameless && !value('name').trim()} />
             </label>
             {!body && place.kind === 'landmark' && (
                 <label className={styles.field}>
                     <span className='pixel-label'>Kind</span>
-                    <select value={place.category ?? 'landmark'} onChange={(e) => void send({ category: e.target.value })}>
+                    <select value={store.draft.category ?? place.category ?? 'landmark'} onChange={(e) => store.draftEdit({ category: e.target.value })}>
                         {Object.entries(LANDMARK_CATEGORIES).map(([key, label]) => (
                             <option key={key} value={key}>{label}</option>
                         ))}
@@ -479,13 +470,70 @@ export function TextFields({ store, place, body }: { store: Store; place: Place;
             )}
             <label className={styles.field}>
                 <span className='pixel-label'>Description</span>
-                <textarea value={draft.description} onChange={(e) => setDraft({ ...draft, description: e.target.value })} onBlur={() => void commit('description')} rows={4} maxLength={5000} />
+                <textarea value={value('description')} onChange={(e) => store.draftEdit({ description: e.target.value })} rows={4} maxLength={5000} />
             </label>
             <label className={styles.field}>
                 <span className='pixel-label'>Slug identifier</span>
-                <input {...field('slug')} placeholder={generated || 'lowercase_with_underscores'} spellCheck={false} aria-invalid={slugError} />
-                {slugError && <span className={styles.fieldError}>Lowercase letters and digits, joined by underscores</span>}
+                <input {...field('slug')} placeholder={generated || 'lowercase_with_underscores'} spellCheck={false} aria-invalid={!!slug && !isValidSlug(slug)} />
+                {!!slug && !isValidSlug(slug) && <span className={styles.fieldError}>Lowercase letters and digits, joined by underscores</span>}
             </label>
+        </div>
+    );
+}
+
+/** Why the open edit cannot be saved yet, or null: a name it must have, or a slug that is not one. */
+function editProblem(store: Store, place: Place, body: Body | null): string | null {
+    const name = store.draft.name;
+    const nameless = body ? body.kind !== 'station' : place.kind === 'system';
+    if (name !== undefined && !name.trim() && !nameless) return 'It needs a name';
+    const slug = store.draft.slug?.trim();
+    if (slug && !isValidSlug(slug)) return 'The slug is not a valid one';
+    return null;
+}
+
+/**
+ * Edit, or (while editing) Save and Cancel. Nothing in the edit panel is sent before Save: the draft is shown on the map
+ * at once, Cancel throws it away, and opening anything else asks before discarding it (`leaveEdit` in the store).
+ */
+export function EditButtons({ store, place, body, quiet }: { store: Store; place: Place; body: Body | null; /** The quieter button style, beside a main action. */ quiet?: boolean }) {
+    const [saving, setSaving] = useState(false);
+    if (!store.editing) {
+        return <button type='button' className={quiet ? styles.btnQuiet : styles.btn} onClick={() => store.startEdit(place.id, body?.id ?? null)}>Edit</button>;
+    }
+    const problem = editProblem(store, place, body);
+    const save = async () => {
+        setSaving(true);
+        await store.saveEdit();
+        setSaving(false);
+    };
+    return (
+        <>
+            <button type='button' className={styles.btn} onClick={() => void save()} disabled={saving || !!problem} title={problem ?? undefined}>{saving ? 'Saving…' : 'Save'}</button>
+            <button type='button' className={styles.btnQuiet} onClick={store.cancelEdit} disabled={saving}>Cancel</button>
+        </>
+    );
+}
+
+/**
+ * A body's own color over its type's (on a Gaia world, its land's). Picks go into the edit draft (sent by Save) and show
+ * at once; `ColourInput` passes on one pick per frame, so a dragged picker does not redraw the map on every mouse move.
+ * Stars and pairs take theirs from their type.
+ */
+export function ColorField({ store, body }: { store: Store; body: Body }) {
+    if (body.kind === 'star' || body.kind === 'barycenter') return null;
+    const gaia = body.type === 'gaia';
+    const typeColor = gaia ? '#5ca84a' : (COMPOSITIONS[body.type]?.color ?? '#9aa3b8');
+    const set = (color: string | null) => store.draftEdit({ color });
+    return (
+        <div className={styles.field}>
+            <div className={styles.fieldHead}>
+                <span className='pixel-label'>{gaia ? 'Land color' : 'Color'}</span>
+                <span className={styles.fieldReadout}>{body.color ? body.color : `the ${(COMPOSITIONS[body.type]?.label ?? 'type').toLowerCase()} color`}</span>
+            </div>
+            <div className={styles.colorRow}>
+                <ColourInput value={body.color ?? typeColor} onPick={set} label={gaia ? 'Land color' : 'Color'} />
+                {body.color && <button type='button' className={styles.colorReset} onClick={() => set(null)}>Use the type&apos;s color</button>}
+            </div>
         </div>
     );
 }
@@ -613,6 +661,12 @@ export function BodyName({ body, paren, nameClass }: { body: Body; paren?: boole
 
 const DARK = 'rgba(0, 0, 0, 0.2)';
 const LIGHT = 'rgba(255, 255, 255, 0.26)';
+// The second hue of the types that have one (Gaia's ice, Forest's seas, Hell's ash and glowing cracks; Gaia's land is `landColor`)
+const CAP = 'rgba(240, 248, 255, 0.85)';
+const SEA = 'rgba(46, 176, 146, 0.85)';
+const ASH = 'rgba(30, 22, 22, 0.88)';
+const CRUST = 'rgba(48, 20, 10, 0.5)';
+const GLOW = 'rgba(255, 214, 120, 0.75)';
 
 /**
  * What a planet or moon is made of, drawn over its disc at (x, y) in a darker and a
@@ -620,7 +674,8 @@ const LIGHT = 'rgba(255, 255, 255, 0.26)';
  * and turned by an angle that differs per body, so no two look stamped.
  */
 export function BodyTexture({ body, x, y, r, scope = 'map' }: { body: Body; x: number; y: number; r: number; /** Keeps the clip's id apart where the same body is drawn twice on a page. */ scope?: string }) {
-    const banded = body.type === 'gas' || body.type === 'ice' || body.type === 'desert';
+    // Types with bands or poles turn only a little, so their poles stay at the top and bottom
+    const banded = body.type === 'gas' || body.type === 'ice' || body.type === 'desert' || body.type === 'gaia' || body.type === 'hell';
     const turn = banded ? ((body.id * 47) % 50) - 25 : (body.id * 47) % 360;
     return (
         <g transform={`translate(${x} ${y}) scale(${r})`} pointerEvents='none'>
@@ -642,6 +697,40 @@ export function BodyTexture({ body, x, y, r, scope = 'map' }: { body: Body; x: n
                             <path d='M0.25 0.15C0.5 -0.05 0.85 0.2 0.7 0.5C0.6 0.75 0.3 0.8 0.2 0.55Z' fill={LIGHT} />
                             <path d='M0.3 -0.7C0.5 -0.75 0.7 -0.55 0.6 -0.42C0.5 -0.32 0.3 -0.45 0.3 -0.7Z' fill={LIGHT} />
                             <path d='M-1.1 0.5C-0.5 0.75 0.3 0.95 1.1 0.6V1.2H-1.1Z' fill={DARK} />
+                        </>
+                    )}
+                    {body.type === 'gaia' && (() => {
+                        const LAND = landColor(body);
+                        return (
+                        <>
+                            <path d='M-0.8 -0.3C-0.65 -0.65 -0.15 -0.62 -0.05 -0.3C0.05 0 -0.25 0.1 -0.32 0.35C-0.4 0.6 -0.68 0.5 -0.74 0.2Z' fill={LAND} />
+                            <path d='M0.2 0.05C0.45 -0.15 0.85 0.1 0.72 0.42C0.62 0.68 0.3 0.72 0.22 0.46Z' fill={LAND} />
+                            <path d='M0.25 -0.52C0.45 -0.6 0.68 -0.45 0.58 -0.3C0.48 -0.2 0.28 -0.3 0.25 -0.52Z' fill={LAND} />
+                            <path d='M-0.9 0.05Q-0.4 -0.08 0.1 0.08' fill='none' stroke={LIGHT} strokeWidth='0.07' strokeLinecap='round' />
+                            <ellipse cx='0' cy='-1' rx='0.75' ry='0.3' fill={CAP} />
+                            <ellipse cx='0' cy='1' rx='0.62' ry='0.25' fill={CAP} />
+                        </>
+                        );
+                    })()}
+                    {body.type === 'forest' && (
+                        <>
+                            <path d='M-0.85 -0.1C-0.7 -0.45 -0.3 -0.4 -0.25 -0.15C-0.2 0.1 -0.5 0.15 -0.55 0.35C-0.62 0.5 -0.85 0.35 -0.85 -0.1Z' fill={SEA} />
+                            <path d='M0.1 0.3C0.35 0.15 0.8 0.3 0.75 0.6C0.7 0.85 0.3 0.85 0.15 0.62Z' fill={SEA} />
+                            <path d='M0.2 -0.75C0.45 -0.82 0.75 -0.6 0.65 -0.4C0.55 -0.25 0.25 -0.35 0.2 -0.75Z' fill={SEA} />
+                            <circle cx='0.05' cy='-0.15' r='0.16' fill={DARK} />
+                            <circle cx='0.4' cy='0' r='0.11' fill={DARK} />
+                            <circle cx='-0.25' cy='0.6' r='0.13' fill={DARK} />
+                            <circle cx='-0.2' cy='-0.6' r='0.1' fill={DARK} />
+                        </>
+                    )}
+                    {body.type === 'hell' && (
+                        <>
+                            <path d='M-0.6 -0.15L-0.2 -0.3L0.05 -0.05L-0.15 0.25L-0.55 0.2Z' fill={CRUST} />
+                            <path d='M0.25 -0.25L0.7 -0.2L0.8 0.15L0.4 0.3L0.15 0.05Z' fill={CRUST} />
+                            <path d='M-0.4 0.3L0.05 0.35L0.1 0.55L-0.45 0.55Z' fill={CRUST} />
+                            <path d='M-0.9 -0.05L-0.6 -0.15M-0.2 -0.3L0.05 -0.05L0.15 0.05M0.05 -0.05L-0.15 0.25L0.05 0.35M0.8 0.15L1 0.2' fill='none' stroke={GLOW} strokeWidth='0.06' strokeLinecap='round' />
+                            <path d='M-1.1 -1.1H1.1V-0.6Q0.8 -0.48 0.5 -0.62T-0.1 -0.56T-0.6 -0.66T-1.1 -0.55Z' fill={ASH} />
+                            <path d='M-1.1 1.1H1.1V0.62Q0.75 0.5 0.4 0.64T-0.2 0.58T-0.7 0.66T-1.1 0.6Z' fill={ASH} />
                         </>
                     )}
                     {body.type === 'desert' && (
@@ -682,12 +771,12 @@ export function BodyTexture({ body, x, y, r, scope = 'map' }: { body: Body; x: n
 }
 
 /** The head of a body's details: a planet or moon as the diagram draws it, texture and all; a star or station as its icon. */
-export function BodyPortrait({ body, size = 40 }: { body: Body; size?: number }) {
+export function BodyPortrait({ body, size = 40, scope = 'portrait' }: { body: Body; size?: number; /** As `BodyTexture`'s. */ scope?: string }) {
     if (body.kind !== 'planet' && body.kind !== 'moon') return <BodyIcon body={body} size={size} />;
     return (
         <svg className={styles.bodyIcon} width={size} height={size} viewBox='0 0 40 40' aria-hidden>
             <circle cx='20' cy='20' r='19' fill={bodyColor(body)} />
-            <BodyTexture body={body} x={20} y={20} r={19} scope='portrait' />
+            <BodyTexture body={body} x={20} y={20} r={19} scope={scope} />
             <circle cx='20' cy='20' r='18' className={styles.shade} />
         </svg>
     );
@@ -932,11 +1021,11 @@ export function DeleteButton({ onDelete }: { onDelete: () => void }) {
 
 /** Everything about the current selection on the galaxy level. */
 export function SelectionDetail({ store }: { store: Store }) {
-    const [editing, setEditing] = useState(false);
     const place = store.selPlace;
     if (!place) return null;
     const body = store.selBody;
     const mine = store.canEdit(place);
+    const editing = store.editing;
 
     return (
         <div className={styles.detail}>
@@ -953,7 +1042,8 @@ export function SelectionDetail({ store }: { store: Store }) {
                     {editing && mine ? (
                         <>
                             <TextFields key={body.id} store={store} place={place} body={body} />
-                            <BodyFields kind={body.kind} draft={body} starType={hostOf(place.bodies, body) ?? 'sunlike'} system={place} selfId={body.id} planet={place.bodies.find((b) => b.id === body.parentId && isSlot(b))} primary={place.bodies.find((b) => b.id === body.parentId)} onChange={(patch) => store.updateBody(place.id, body.id, patch)} />
+                            <BodyFields kind={body.kind} draft={body} starType={hostOf(place.bodies, body) ?? 'sunlike'} system={place} selfId={body.id} planet={place.bodies.find((b) => b.id === body.parentId && isSlot(b))} primary={place.bodies.find((b) => b.id === body.parentId)} onChange={(patch) => store.draftEdit(patch)} />
+                            <ColorField store={store} body={body} />
                         </>
                     ) : (
                         <BodyFacts place={place} body={body} />
@@ -961,8 +1051,8 @@ export function SelectionDetail({ store }: { store: Store }) {
                     <Travelogue store={store} place={place} body={body} />
                     {mine && (
                         <div className={cx(styles.actions, styles.sheetActions)}>
-                            <button type='button' className={styles.btn} onClick={() => setEditing(!editing)}>{editing ? 'Done' : 'Edit'}</button>
-                            {body.parentId !== null && <DeleteButton onDelete={() => store.removeBody(place.id, body.id)} />}
+                            <EditButtons store={store} place={place} body={body} />
+                            {body.parentId !== null && !editing && <DeleteButton onDelete={() => store.removeBody(place.id, body.id)} />}
                         </div>
                     )}
                 </>
@@ -977,13 +1067,13 @@ export function SelectionDetail({ store }: { store: Store }) {
                     {/* Last and pinned to the sheet's foot, so Open system is in reach however long the sheet */}
                     <div className={cx(styles.actions, styles.sheetActions)}>
                         {place.kind === 'system' && <button type='button' className={styles.btn} onClick={() => store.openSystem(place.id)}>Open system</button>}
-                        {mine && <button type='button' className={styles.btnQuiet} onClick={() => setEditing(!editing)}>{editing ? 'Done' : 'Edit'}</button>}
-                        {mine && (
+                        {mine && <EditButtons store={store} place={place} body={null} quiet />}
+                        {mine && !editing && (
                             <button type='button' className={styles.btnQuiet} onClick={() => store.requestPlace((pos) => store.movePlace(place.id, { pos: [pos[0], pos[1], place.pos[2]], precision: 'exact' }))}>
                                 {place.precision === 'region' ? 'Pin it down' : 'Move'}
                             </button>
                         )}
-                        {mine && <DeleteButton onDelete={() => store.removePlace(place.id)} />}
+                        {mine && !editing && <DeleteButton onDelete={() => store.removePlace(place.id)} />}
                     </div>
                 </>
             )}
@@ -1538,7 +1628,7 @@ export function PairFlow({ store, onDone }: { store: Store; onDone: () => void }
             <div className={styles.field}>
                 <div className={styles.fieldHead}><span className='pixel-label'>{stars ? 'Kind of star' : 'Type'}</span></div>
                 <div className={styles.chips}>
-                    {Object.entries(stars ? STAR_TYPES : COMPOSITIONS).filter(([key]) => key !== 'artificial').map(([key, t]) => (
+                    {Object.entries(stars ? STAR_TYPES : COMPOSITIONS).map(([key, t]) => (
                         <button key={key} type='button' className={cx(styles.chip, type === key && styles.chipOn)} style={{ '--chip': t.color } as React.CSSProperties} onClick={() => setType(key)}>
                             <i className={styles.chipDot} />{t.label}
                         </button>

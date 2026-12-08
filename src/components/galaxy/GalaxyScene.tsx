@@ -3,11 +3,13 @@
 // The galaxy itself: three.js draws its shape, the territories and the sector grid;
 // places are DOM markers projected on top each frame.
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
-import { DISK_R, H, MAP_ROT, N, OCTS, PPK, REGIONS, RIM_CELLS, S, onWiki, regionAt, sectorOf, starOf, STAR_TYPES } from './data';
-import type { Place, Vec3 } from './data';
+import { DISK_R, H, MAP_ROT, N, OCTS, PPK, REGIONS, RIM_CELLS, S, onWiki, regionAt, sectorOf, starOf, STAR_TYPES, bodyColor, visited } from './data';
+import type { Body, Place, Vec3 } from './data';
+import { BodyPortrait } from './parts';
+import { featuredBody } from './search';
 import styles from './galaxy.module.scss';
 
 export type ViewMode = 'tilt' | 'top';
@@ -26,6 +28,8 @@ export interface Layers {
     labels: boolean;
     /** The arms and the Bakree and Omega routes as colored transit lines. */
     transit: boolean;
+    /** A system's marker is its most notable planet, moon or station (`featuredBody`), picture and name, in place of its star. */
+    planets: boolean;
 }
 
 interface Props {
@@ -1048,6 +1052,16 @@ export default function GalaxyScene({ places, selectedId, onSelect, view, layers
             setSpot(onAddAt && Math.hypot(x, y) <= N * S ? [x, y, 0] : null);
         }
     };
+    // With markers showing planets: the body standing for each system that has one
+    const featured = useMemo(() => {
+        const of = new Map<number, Body>();
+        if (!layers.planets) return of;
+        for (const place of places) {
+            const b = featuredBody(place);
+            if (b) of.set(place.id, b);
+        }
+        return of;
+    }, [places, layers.planets]);
     // Gone once something is picked or a spot is being placed; Escape puts it away
     const showSpot = spot && onAddAt && !placing && selectedId === null;
     useEffect(() => {
@@ -1063,7 +1077,9 @@ export default function GalaxyScene({ places, selectedId, onSelect, view, layers
             {failed && <img className={styles.still} src='/galaxy/still.webp' alt='The galaxy from above, with its territories' style={{ width: side, height: side }} />}
             {places.map((place) => {
                 const star = starOf(place);
-                const color = place.kind === 'system' ? (STAR_TYPES[star?.type ?? '']?.color ?? '#ffe9a8') : '#7fd3e8';
+                const shown = featured.get(place.id);
+                const color = shown ? bodyColor(shown) : place.kind === 'system' ? (STAR_TYPES[star?.type ?? '']?.color ?? '#ffe9a8') : '#7fd3e8';
+                const name = shown ? shown.name : place.placeholder ? (place.bodies.find((b) => b.kind === 'planet')?.name ?? place.name) : place.name;
                 return (
                     <button
                         key={place.id}
@@ -1072,7 +1088,7 @@ export default function GalaxyScene({ places, selectedId, onSelect, view, layers
                             if (node) markerRefs.current.set(place.id, node);
                             else markerRefs.current.delete(place.id);
                         }}
-                        className={[styles.marker, place.kind === 'landmark' && styles.markerLandmark, place.kind === 'system' && !onWiki(place) && styles.markerUnwritten, place.precision === 'region' && styles.markerFuzzy, place.id === selectedId && styles.markerSelected]
+                        className={[styles.marker, place.kind === 'landmark' && styles.markerLandmark, place.kind === 'system' && visited(place) && styles.markerVisited, place.kind === 'system' && !onWiki(place) && styles.markerUnwritten, place.precision === 'region' && styles.markerFuzzy, place.id === selectedId && styles.markerSelected]
                             .filter(Boolean)
                             .join(' ')}
                         style={{ '--marker': color } as React.CSSProperties}
@@ -1084,10 +1100,16 @@ export default function GalaxyScene({ places, selectedId, onSelect, view, layers
                             }
                         }}
                         onDoubleClick={() => !placing && onOpen?.(place.id)}
-                        title={place.precision === 'region' ? `${place.name} (rough position)` : place.name}
+                        title={place.precision === 'region' ? `${shown ? name : place.name} (rough position)` : shown ? name : place.name}
                     >
-                        <i />
-                        {layers.labels && <span>{place.placeholder ? (place.bodies.find((b) => b.kind === 'planet')?.name ?? place.name) : place.name}</span>}
+                        {shown ? (
+                            <i className={styles.markerBody}>
+                                <BodyPortrait body={shown} size={10} scope='marker' />
+                            </i>
+                        ) : (
+                            <i />
+                        )}
+                        {layers.labels && <span>{name}</span>}
                     </button>
                 );
             })}

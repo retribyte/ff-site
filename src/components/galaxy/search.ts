@@ -56,6 +56,25 @@ export function byNotability(a: Hit, b: Hit): number {
     );
 }
 
+// What may stand for its system on the map: a planet, or a moon or station famous in its own right (Milban, the KYL Trade Center)
+const FEATURED_KINDS = new Set(['planet', 'moon', 'station']);
+
+/**
+ * The body whose picture and name stand for a system on the map when markers show planets: its most notable planet,
+ * moon or station by `byNotability`, the lowest numbered among equals. None for a landmark, a system with no such
+ * body, or a system more notable than all of them (its own wiki article over plain planets), which keeps its star.
+ */
+export function featuredBody(p: Place): Body | null {
+    if (p.kind !== 'system') return null;
+    const hit = (body: Body | null): Hit => ({ p, body, label: '', sub: '' });
+    const best = p.bodies
+        .filter((b) => FEATURED_KINDS.has(b.kind))
+        .map(hit)
+        .sort((a, b) => byNotability(a, b) || a.body!.num - b.body!.num || a.body!.id - b.body!.id)[0];
+    if (!best || byNotability(hit(null), best) < 0) return null;
+    return best.body;
+}
+
 /** What a body is, in a few words: "Rocky planet", "Ice moon", "Gas giant", "Ring". */
 export function bodyWhat(b: Body): string {
     const comp = COMPOSITIONS[b.type]?.label;

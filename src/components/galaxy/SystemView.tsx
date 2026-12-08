@@ -10,7 +10,7 @@ import {
     bodyColor, componentsOf, describeSize, fmtNum, gravityG, habAU, habitability, hostOf, isSlot, isStarry, lumOf, massEarths, massOf, orbitAU, primaryOf, regionLabel, sectorOf, systemName, unitOf, yearDays, zoneOf,
 } from './data';
 import type { Body, Place } from './data';
-import { BodyFields, BodyIcon, BodyName, SystemDot, BodyPortrait, BodyTexture, BodyTree, DeleteButton, designation, kindLabel, pairOf, RenameRow, TextFields, Travelogue, Writeup, placeTitle } from './parts';
+import { BodyFields, BodyIcon, ColorField, EditButtons, BodyName, SystemDot, BodyPortrait, BodyTexture, BodyTree, DeleteButton, designation, kindLabel, pairOf, RenameRow, TextFields, Travelogue, Writeup, placeTitle } from './parts';
 import type { CreateKind, PlanetSlot } from './parts';
 import type { Store } from './store';
 import styles from './galaxy.module.scss';
@@ -799,7 +799,7 @@ function Telemetry({ place, body }: { place: Place; body: Body }) {
 
 // ---------- The view ----------
 export default function SystemView({ store, place, onAdd }: { store: Store; place: Place; onAdd: (slot?: PlanetSlot, kind?: CreateKind) => void }) {
-    const [editing, setEditing] = useState(false);
+    const editing = store.editing;
     // Phones: the panels are one sheet over the foot of the diagram. It starts open when the drawing clears it and folded
     // down to its crumbs when the drawing would be hidden behind it (the user's ruling, 2026-11-30); decided once per
     // system, on the diagram's first report (`onFits`), and never again once the member has opened or folded it
@@ -854,14 +854,13 @@ export default function SystemView({ store, place, onAdd }: { store: Store; plac
               : [];
     // A planet goes round the star (or pair of stars) that is picked, else round the primary
     const addPlanet = (slot?: PlanetSlot) => {
-        store.select(place.id, !slot && body && isStarry(body) ? body.id : null);
-        onAdd(slot);
+        if (store.select(place.id, !slot && body && isStarry(body) ? body.id : null)) onAdd(slot);
     };
 
     return (
         <div className={styles.sys}>
             {/* Picking a body opens the phone's sheet on its details (the user's ruling, 2026-11-30); picking nothing leaves the sheet as it is */}
-            <SystemDiagram place={place} selBodyId={body?.id ?? null} onSelect={(id) => (setEditing(false), store.select(place.id, id), id !== null && (setSheet(true), setFocusAsk((n) => n + 1)))} onEdit={(id) => (store.select(place.id, id), setEditing(mine), setSheet(true), setFocusAsk((n) => n + 1))} onAdd={mine ? addPlanet : undefined} onBack={store.closeSystem} onFits={onFits} moving={store.motion} onMoving={store.setMotion} />
+            <SystemDiagram place={place} selBodyId={body?.id ?? null} onSelect={(id) => store.select(place.id, id) && id !== null && (setSheet(true), setFocusAsk((n) => n + 1))} onEdit={(id) => store.select(place.id, id) && (mine && store.startEdit(place.id, id), setSheet(true), setFocusAsk((n) => n + 1))} onAdd={mine ? addPlanet : undefined} onBack={store.closeSystem} onFits={onFits} moving={store.motion} onMoving={store.setMotion} />
             <aside ref={panelsRef} className={cx(styles.sysPanels, styles.fade, !sheet && styles.sysShut)}>
               <div className={cx('pixel-panel', styles.sysCard, styles.fade)}>
                 <nav ref={crumbsRef} className={styles.crumbs} aria-label='Where you are'>
@@ -881,7 +880,7 @@ export default function SystemView({ store, place, onAdd }: { store: Store; plac
 
                 <section className={styles.sysSection}>
                     <h4 className='pixel-label'>Bodies</h4>
-                    <BodyTree place={place} selBodyId={body?.id ?? null} onPick={(id) => (setEditing(false), store.select(place.id, id))} onOpen={(id) => (store.select(place.id, id), setEditing(mine))} />
+                    <BodyTree place={place} selBodyId={body?.id ?? null} onPick={(id) => store.select(place.id, id)} onOpen={(id) => store.select(place.id, id) && mine && store.startEdit(place.id, id)} />
                     {mine && (
                         <div className={cx(styles.actions, styles.sysAdd)}>
                             {/* Only what fits the selection: nothing picked (or a belt or station) opens the add modal with no kind chosen */}
@@ -909,15 +908,16 @@ export default function SystemView({ store, place, onAdd }: { store: Store; plac
                         {editing && mine ? (
                             <>
                                 <TextFields key={body.id} store={store} place={place} body={body} />
-                                <BodyFields kind={body.kind} draft={body} starType={hostOf(place.bodies, body) ?? 'sunlike'} system={place} selfId={body.id} planet={place.bodies.find((b) => b.id === body.parentId && isSlot(b))} primary={place.bodies.find((b) => b.id === body.parentId)} onChange={(patch) => store.updateBody(place.id, body.id, patch)} />
+                                <BodyFields kind={body.kind} draft={body} starType={hostOf(place.bodies, body) ?? 'sunlike'} system={place} selfId={body.id} planet={place.bodies.find((b) => b.id === body.parentId && isSlot(b))} primary={place.bodies.find((b) => b.id === body.parentId)} onChange={(patch) => store.draftEdit(patch)} />
+                                <ColorField store={store} body={body} />
                             </>
                         ) : (
                             <Telemetry place={place} body={body} />
                         )}
                         {mine && (
                             <div className={styles.actions}>
-                                <button type='button' className={styles.btn} onClick={() => setEditing(!editing)}>{editing ? 'Done' : 'Edit'}</button>
-                                {body.parentId !== null && <DeleteButton onDelete={() => store.removeBody(place.id, body.id)} />}
+                                <EditButtons store={store} place={place} body={body} />
+                                {body.parentId !== null && !editing && <DeleteButton onDelete={() => store.removeBody(place.id, body.id)} />}
                             </div>
                         )}
                         <Travelogue store={store} place={place} body={body} />
@@ -945,7 +945,7 @@ export default function SystemView({ store, place, onAdd }: { store: Store; plac
                         </div>
                         {mine && (
                             <div className={styles.actions}>
-                                <button type='button' className={styles.btn} onClick={() => setEditing(!editing)}>{editing ? 'Done' : 'Edit'}</button>
+                                <EditButtons store={store} place={place} body={null} />
                             </div>
                         )}
                         <Travelogue store={store} place={place} body={null} />

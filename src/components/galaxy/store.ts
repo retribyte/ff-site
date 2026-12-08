@@ -3,8 +3,9 @@
 // The galaxy map's state: the places (loaded by the page, then kept in step with
 // ff-server through /site/ff/galaxy), the selection, and the view settings.
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSession } from '@/components/auth/SessionProvider';
+import { decodeEntities } from '@/lib/html';
 import { designate, fromApi, loadTerritories, addressUrl, readAddress, systemName } from './data';
 import type { ApiBody, ApiPlace, Body, BodyKind, Place, Precision, RegionKey, Vec3, Address } from './data';
 import type { Layers, ViewMode } from './GalaxyScene';
@@ -80,7 +81,39 @@ export interface TextPatch {
     slug?: string;
 }
 
-type BodyPatch = Partial<Pick<Body, 'type' | 'radiusKm' | 'orbit' | 'width' | 'ordinal' | 'builtYear' | 'iteration'>>;
+/** `color` null clears the body's own color, back to its type's. */
+export type BodyPatch = Partial<Pick<Body, 'type' | 'radiusKm' | 'orbit' | 'width' | 'ordinal' | 'builtYear' | 'iteration'>> & { color?: string | null };
+
+/** A body with a patch laid over it. */
+function patched(b: Body, patch: BodyPatch): Body {
+    const { color, ...rest } = patch;
+    return color === undefined ? { ...b, ...rest } : { ...b, ...rest, color: color ?? undefined };
+}
+
+/** What the edit panel has changed and not saved: a body's fields and text, or a place's text (and a landmark's kind). */
+export type EditDraft = BodyPatch & TextPatch & { category?: string };
+
+/** The place or body being edited: nothing is sent until Save (`saveEdit`). */
+interface Edit {
+    placeId: number;
+    bodyId: number | null;
+    draft: EditDraft;
+}
+
+/** Whether a draft changes anything about what it edits, as saved. */
+function changes(place: Place | undefined, bodyId: number | null, draft: EditDraft): boolean {
+    const of = bodyId === null ? place : place?.bodies.find((b) => b.id === bodyId);
+    if (!place || !of) return false;
+    const body = bodyId === null ? null : (of as Body);
+    return Object.entries(draft).some(([key, value]) => {
+        if (key === 'name') return String(value).trim() !== ((body ? body.unnamed : place.placeholder) ? '' : of.name);
+        if (key === 'description') return value !== decodeEntities(of.note ?? '');
+        if (key === 'slug') return String(value).trim() !== (of.slug ?? '');
+        if (key === 'category') return value !== (place.category ?? 'landmark');
+        if (key === 'color') return (value ?? null) !== (body?.color ?? null);
+        return (of as unknown as Record<string, unknown>)[key] !== value;
+    });
+}
 
 /** localStorage: the view settings (camera, layers, starfield strength, orbit motion). */
 const VIEW_KEY = 'galaxyView';
@@ -94,7 +127,7 @@ export function useGalaxyStore(initial: ApiPlace[], start: Address) {
     const [selBodyId, setSelBodyId] = useState<number | null>(start.bodyId);
     const [level, setLevel] = useState<'galaxy' | 'system'>(start.level);
     const [view, setView] = useState<ViewMode>('tilt');
-    const [layers, setLayers] = useState<Layers>({ galaxy: true, territories: true, rim: false, grid: true, octants: false, labels: true, transit: false });
+    const [layers, setLayers] = useState<Layers>({ galaxy: true, territories: true, rim: false, grid: true, octants: false, labels: true, transit: false, planets: false });
     // How strongly the starfield shows behind the map, 0 to 1 (full strength is dizzying to turn in)
     const [sky, setSky] = useState(DEFAULT_SKY);
     // Bodies travel round their orbits in the system view
@@ -109,10 +142,7 @@ export function useGalaxyStore(initial: ApiPlace[], start: Address) {
     const [episodes, setEpisodes] = useState<EpisodeChoice[] | null>(null);
     const episodesAsked = useRef(false);
     const placeCb = useRef<((pos: Vec3) => void) | null>(null);
-    // Slider edits to a body are sent once the member stops dragging
-    const pending = useRef(new Map<number, { patch: BodyPatch; timer: ReturnType<typeof setTimeout> }>());
-    // Edits sent and not answered yet: a fresh copy of the place may predate them
-    const inflight = useRef(new Map<number, BodyPatch>());
+    const [edit, setEdit] = useState<Edit | null>(null);
 
     useEffect(() => {
         void loadTerritories().then(() => setReady(true));
@@ -154,13 +184,43 @@ export function useGalaxyStore(initial: ApiPlace[], start: Address) {
         }
     }, [restored, view, layers, sky, motion]);
 
-    const selPlace = places.find((p) => p.id === selPlaceId) ?? null;
+    // The edit draft's body fields are drawn at once (the diagram, the portrait, the facts), as if saved
+    const shown = useMemo(() => {
+        if (edit?.bodyId == null) return places;
+        const fields: BodyPatch = Object.fromEntries(Object.entries(edit.draft).filter(([key]) => !['name', 'description', 'slug', 'category'].includes(key)));
+        if (!Object.keys(fields).length) return places;
+        return places.map((p) => (p.id === edit.placeId ? { ...p, bodies: designate(p.bodies.map((b) => (b.id === edit.bodyId ? patched(b, fields) : b)), systemName(p)) } : p));
+    }, [places, edit]);
+    const dirty = !!edit && changes(places.find((p) => p.id === edit.placeId), edit.bodyId, edit.draft);
+    const editRef = useRef({ edit, dirty });
+    useEffect(() => {
+        editRef.current = { edit, dirty };
+    });
+    // Before anything else is opened: an edit with unsaved changes asks first (null: stay), else it ends
+    const leaveEdit = useCallback((placeId: number | null, bodyId: number | null): boolean => {
+        const { edit: now, dirty: unsaved } = editRef.current;
+        if (!now || (now.placeId === placeId && now.bodyId === bodyId)) return true;
+        if (unsaved && !window.confirm('Discard your unsaved changes?')) return false;
+        setEdit(null);
+        return true;
+    }, []);
+    // Closing or reloading the tab with unsaved changes: the browser's own "leave this page?"
+    useEffect(() => {
+        if (!dirty) return;
+        const onLeave = (e: BeforeUnloadEvent) => e.preventDefault();
+        window.addEventListener('beforeunload', onLeave);
+        return () => window.removeEventListener('beforeunload', onLeave);
+    }, [dirty]);
+
+    const selPlace = shown.find((p) => p.id === selPlaceId) ?? null;
     const selBody = selPlace?.bodies.find((b) => b.id === selBodyId) ?? null;
 
     // The address follows what is open. Opening or leaving a system is a step Back can undo;
     // picking something else on the same level only rewrites the address.
     const url = addressUrl(selPlace, selBody, level);
+    const lastUrl = useRef(url);
     useEffect(() => {
+        lastUrl.current = url;
         const head = (u: string) => u.split('?')[0].split('/').slice(0, 3).join('/');
         const now = window.location.pathname + window.location.search;
         if (url === now) return;
@@ -177,28 +237,28 @@ export function useGalaxyStore(initial: ApiPlace[], start: Address) {
             const path = window.location.pathname.split('/').filter(Boolean).slice(1).map(decodeURIComponent);
             const to = readAddress(path, new URLSearchParams(window.location.search).get('at'), placesRef.current);
             if (!to) return;
+            // Kept editing: the address goes back to what is still open
+            if (!leaveEdit(to.placeId, to.bodyId)) return window.history.pushState(null, '', lastUrl.current);
             setSelPlaceId(to.placeId);
             setSelBodyId(to.bodyId);
             setLevel(to.level);
         };
         window.addEventListener('popstate', onPop);
         return () => window.removeEventListener('popstate', onPop);
-    }, []);
+    }, [leaveEdit]);
 
-    const select = useCallback((placeId: number | null, bodyId: number | null = null) => {
+    /** Opens a place or a body in it; answers false when the member chose to keep editing instead. */
+    const select = useCallback((placeId: number | null, bodyId: number | null = null): boolean => {
+        if (!leaveEdit(placeId, bodyId)) return false;
         setSelPlaceId(placeId);
         setSelBodyId(bodyId);
         if (!placeId) setLevel('galaxy');
         else setFlyToken((n) => n + 1);
-    }, []);
+        return true;
+    }, [leaveEdit]);
 
     const putPlace = (api: ApiPlace): Place => {
-        let place = fromApi(api);
-        // Edits ff-server has not answered yet (or not been sent) stay on top of its copy
-        const unsaved = (id: number) => ({ ...inflight.current.get(id), ...pending.current.get(id)?.patch });
-        if (place.bodies.some((b) => inflight.current.has(b.id) || pending.current.has(b.id))) {
-            place = { ...place, bodies: designate(place.bodies.map((b) => ({ ...b, ...unsaved(b.id) })), systemName(place)) };
-        }
+        const place = fromApi(api);
         setPlaces((all) => (all.some((p) => p.id === place.id) ? all.map((p) => (p.id === place.id ? place : p)) : [...all, place]));
         return place;
     };
@@ -217,22 +277,6 @@ export function useGalaxyStore(initial: ApiPlace[], start: Address) {
 
     const refreshPlace = (id: number) => attempt(async () => putPlace(await call<ApiPlace>('GET', `/places/${id}`)));
 
-    const sendBody = (placeId: number, bodyId: number) => {
-        const entry = pending.current.get(bodyId);
-        if (!entry) return;
-        pending.current.delete(bodyId);
-        const sent = { ...inflight.current.get(bodyId), ...entry.patch };
-        inflight.current.set(bodyId, sent);
-        void attempt(() => call<ApiBody>('PATCH', `/bodies/${bodyId}`, entry.patch)).then(() => {
-            // A later send for the same body replaced the entry: that one clears it
-            if (inflight.current.get(bodyId) === sent) inflight.current.delete(bodyId);
-            // Either way, show what the server now has (edits still unsent stay on top): a refused edit goes back, and a
-            // saved one carries anything ff-server worked out from it. Not through `attempt`, whose success would clear
-            // the refusal's message before it was read
-            call<ApiPlace>('GET', `/places/${placeId}`).then(putPlace, () => undefined);
-        });
-    };
-
     return {
         user,
         /** The place's creator or an admin (ff-server enforces it; this only hides controls). */
@@ -245,9 +289,42 @@ export function useGalaxyStore(initial: ApiPlace[], start: Address) {
         setStill: useCallback(() => setStill(true), []),
         error,
         clearError: () => setError(null),
-        places,
+        places: shown,
         selPlace,
         selBody,
+        /** The edit panel is open on what is selected. */
+        editing: !!edit && edit.placeId === selPlaceId && edit.bodyId === selBodyId,
+        /** Its draft, and whether it changes anything. */
+        draft: edit?.draft ?? {},
+        dirty,
+        startEdit(placeId: number, bodyId: number | null) {
+            setEdit({ placeId, bodyId, draft: {} });
+        },
+        /** Adds to the draft; shown at once, sent by Save. */
+        draftEdit(fields: EditDraft) {
+            setEdit((now) => now && { ...now, draft: { ...now.draft, ...fields } });
+        },
+        cancelEdit() {
+            setEdit(null);
+        },
+        /** Sends the whole draft as one change; the panel stays open on the draft if ff-server refuses it. */
+        async saveEdit(): Promise<boolean> {
+            const now = editRef.current.edit;
+            if (!now) return true;
+            if (!editRef.current.dirty) {
+                setEdit(null);
+                return true;
+            }
+            const draft = { ...now.draft };
+            if (draft.name !== undefined) draft.name = draft.name.trim();
+            if (draft.slug !== undefined) draft.slug = draft.slug.trim();
+            const saved =
+                now.bodyId === null
+                    ? (await attempt(async () => putPlace(await call<ApiPlace>('PATCH', `/places/${now.placeId}`, draft)))) !== null
+                    : (await attempt(() => call<ApiBody>('PATCH', `/bodies/${now.bodyId}`, draft))) !== null && (await refreshPlace(now.placeId)) !== null;
+            if (saved) setEdit(null);
+            return saved;
+        },
         level,
         view,
         setView,
@@ -267,6 +344,7 @@ export function useGalaxyStore(initial: ApiPlace[], start: Address) {
             setLevel('system');
         },
         closeSystem() {
+            if (!leaveEdit(selPlaceId, null)) return;
             setLevel('galaxy');
             setSelBodyId(null);
         },
@@ -304,17 +382,9 @@ export function useGalaxyStore(initial: ApiPlace[], start: Address) {
         renamePlace(id: number, name: string) {
             return attempt(async () => putPlace(await call<ApiPlace>('PATCH', `/places/${id}`, { name })));
         },
-        /** Name, description, wiki slug or (landmarks) category. Answers whether ff-server took it. */
-        async editPlace(id: number, fields: TextPatch & { category?: string }) {
-            return (await attempt(async () => putPlace(await call<ApiPlace>('PATCH', `/places/${id}`, fields)))) !== null;
-        },
-        async editBody(placeId: number, bodyId: number, fields: TextPatch) {
-            if ((await attempt(() => call<ApiBody>('PATCH', `/bodies/${bodyId}`, fields))) === null) return false;
-            await refreshPlace(placeId);
-            return true;
-        },
         async removePlace(id: number) {
             if ((await attempt(() => call<void>('DELETE', `/places/${id}`).then(() => true))) === null) return;
+            setEdit(null);
             setPlaces((all) => all.filter((p) => p.id !== id));
             select(null);
         },
@@ -331,13 +401,6 @@ export function useGalaxyStore(initial: ApiPlace[], start: Address) {
             if (!place) return false;
             await refreshPlace(placeId);
             return true;
-        },
-        /** Shown at once; sent when the edits pause. */
-        updateBody(placeId: number, bodyId: number, patch: BodyPatch) {
-            setPlaces((all) => all.map((p) => (p.id === placeId ? { ...p, bodies: designate(p.bodies.map((b) => (b.id === bodyId ? { ...b, ...patch } : b)), systemName(p)) } : p)));
-            const before = pending.current.get(bodyId);
-            if (before) clearTimeout(before.timer);
-            pending.current.set(bodyId, { patch: { ...before?.patch, ...patch }, timer: setTimeout(() => sendBody(placeId, bodyId), 500) });
         },
         /** Every episode in archive order, for the travelogue picker; null until `loadEpisodes` has answered. */
         episodes,
@@ -376,6 +439,7 @@ export function useGalaxyStore(initial: ApiPlace[], start: Address) {
         },
         async removeBody(placeId: number, bodyId: number) {
             if ((await attempt(() => call<void>('DELETE', `/bodies/${bodyId}`).then(() => true))) === null) return;
+            setEdit(null);
             setSelBodyId(null);
             await refreshPlace(placeId);
         },

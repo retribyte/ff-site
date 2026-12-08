@@ -133,16 +133,44 @@
     transform: rotate(45deg) scale(0.8);
 }
 
-// A system with no wiki page, for itself or anything in it (`onWiki`): its dot at 75%
-.markerUnwritten {
+// A system shown as its featured body (`featuredBody`): the body's picture in place of the dot, centered (in the
+// dashed ring too, for a rough position)
+.marker i.markerBody {
+    display: grid;
+    place-items: center;
+    background: none;
+
+    svg {
+        display: block;
+    }
+}
+
+// A resized dot's label scales about the dot's center (11px left of the span's left
+// edge, or right of its right edge when declutter() puts it on the left), so the gap
+// to the dot scales with it on either side
+@mixin marker-scale($k) {
     i {
-        transform: scale(0.75);
+        transform: scale($k);
     }
 
     span {
-        transform: scale(0.75);
-        left: 10px;
+        transform: scale($k);
+        transform-origin: -11px 8px;
     }
+
+    &[data-label='left'] span {
+        transform-origin: calc(100% + 11px) 8px;
+    }
+}
+
+// A system with no wiki page, for itself or anything in it (`onWiki`): its dot at 75%
+.markerUnwritten {
+    @include marker-scale(0.75);
+}
+
+// A system an episode went to (`visited`): its dot at 125%, winning over .markerUnwritten
+.markerVisited {
+    @include marker-scale(1.25);
 }
 
 // "Somewhere in GU space": a soft ring instead of a pin.
@@ -740,6 +768,34 @@
     font-size: 0.8rem;
 }
 
+.colorRow {
+    display: flex;
+    gap: 10px;
+    align-items: center;
+
+    input[type='color'] {
+        width: 44px;
+        height: 28px;
+        padding: 0 2px;
+        border: 2px solid var(--border-loud);
+        background: var(--surface);
+        cursor: pointer;
+    }
+}
+
+.colorReset {
+    padding: 3px 8px;
+    border: 1px solid var(--border-loud);
+    background: var(--surface);
+    color: var(--text-muted);
+    font-size: 0.75rem;
+    cursor: pointer;
+
+    &:hover {
+        color: var(--text);
+    }
+}
+
 .fieldHead {
     display: flex;
     flex-wrap: wrap;
@@ -1304,6 +1360,16 @@ button.fieldReadout {
 }
 
 // Folded away: the view buttons sit straight under the heading
+// Star or planet markers
+.markerChoice {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    width: 100%;
+    font-size: 0.78rem;
+    color: var(--text-muted);
+}
+
 // Starfield strength
 .skySlider {
     display: flex;
