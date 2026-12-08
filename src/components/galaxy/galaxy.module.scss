@@ -133,6 +133,18 @@
     transform: rotate(45deg) scale(0.8);
 }
 
+// A system with no wiki page, for itself or anything in it (`onWiki`): its dot at 75%
+.markerUnwritten {
+    i {
+        transform: scale(0.75);
+    }
+
+    span {
+        transform: scale(0.75);
+        left: 10px;
+    }
+}
+
 // "Somewhere in GU space": a soft ring instead of a pin.
 .markerFuzzy i {
     left: -4px;

@@ -6,7 +6,7 @@
 import { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
-import { DISK_R, H, MAP_ROT, N, OCTS, PPK, REGIONS, RIM_CELLS, S, regionAt, sectorOf, starOf, STAR_TYPES } from './data';
+import { DISK_R, H, MAP_ROT, N, OCTS, PPK, REGIONS, RIM_CELLS, S, onWiki, regionAt, sectorOf, starOf, STAR_TYPES } from './data';
 import type { Place, Vec3 } from './data';
 import styles from './galaxy.module.scss';
 
@@ -336,9 +336,9 @@ function buildWorld(fontDisplay: string, onTerritories?: () => void): Groups {
     // Each name at the deepest point inside its territory (in territories.png, the plane's own frame), as large as
     // the territory has room for; the Republic's is narrow, so its name takes two lines
     terr.add(
-        textSprite('Galactic Union', REGIONS.gu.color, fontDisplay, [-3, 18.2, 1.2], 8),
-        textSprite('ADE', REGIONS.ade.color, fontDisplay, [22.2, -5.5, 1.2], 7),
-        textSprite('Llamanian\nRepublic', REGIONS.lr.color, fontDisplay, [0.7, -16.2, 1.2], 4),
+        textSprite('Galactic Union', REGIONS.gu.color, fontDisplay, [-3, 18.2, 1.2], 7),
+        textSprite('ADE', REGIONS.ade.color, fontDisplay, [22.2, -5.5, 1.2], 6),
+        textSprite('Llamanian\nRepublic', REGIONS.lr.color, fontDisplay, [0.7, -16.2, 1.2], 3.5),
     );
     new THREE.TextureLoader().load('/galaxy/territories.png', (tex) => {
         const plane = new THREE.Mesh(
@@ -1072,7 +1072,7 @@ export default function GalaxyScene({ places, selectedId, onSelect, view, layers
                             if (node) markerRefs.current.set(place.id, node);
                             else markerRefs.current.delete(place.id);
                         }}
-                        className={[styles.marker, place.kind === 'landmark' && styles.markerLandmark, place.precision === 'region' && styles.markerFuzzy, place.id === selectedId && styles.markerSelected]
+                        className={[styles.marker, place.kind === 'landmark' && styles.markerLandmark, place.kind === 'system' && !onWiki(place) && styles.markerUnwritten, place.precision === 'region' && styles.markerFuzzy, place.id === selectedId && styles.markerSelected]
                             .filter(Boolean)
                             .join(' ')}
                         style={{ '--marker': color } as React.CSSProperties}

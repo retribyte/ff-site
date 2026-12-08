@@ -525,8 +525,8 @@ const TERR_RGB: [RegionKey, number, number, number][] = [
     ['ade', 195, 46, 71],
     ['lr', 102, 211, 185],
 ];
-const TW = 400;
-const TH = 300;
+const TW = 800;
+const TH = 600;
 let terrPixels: Uint8ClampedArray | null = null;
 /** 0 = none, else index + 1 into TERR_RGB. Stray gaps inside a territory are filled from neighbours. */
 let terrMap: Uint8Array | null = null;
@@ -819,6 +819,11 @@ export function starOf(place: Place): Body | undefined {
     let b = primaryOf(place);
     while (b?.kind === 'barycenter') b = componentsOf(place.bodies, b).sort(byMass(place.bodies))[0];
     return b;
+}
+
+/** Whether the place or anything in it has a wiki page (the map draws a system without one smaller). */
+export function onWiki(place: Place): boolean {
+    return !!place.wiki || place.bodies.some((b) => b.wiki);
 }
 
 /** What lights and holds a body's orbit: a star, or both stars of a pair. */
