@@ -321,7 +321,8 @@
     }
 
     // The body's own disc only: a belt's band and dots and a ring's band are circles too, and an outline would redraw them as thin white lines
-    &:hover > circle:not(.orbitLine):not(.orbitHit):not(.starGlow):not(.beltBand):not(.beltDots):not(.ringBand):not(.pairRing),
+    // (and not a black hole's shadow or photon ring: an outline there lands on the disk picture's hard inner edge)
+    &:hover > circle:not(.orbitLine):not(.orbitHit):not(.starGlow):not(.beltBand):not(.beltDots):not(.ringBand):not(.pairRing):not(.diskShadow):not(.photonRing),
     // `.mover`: a planet or moon with what travels with it (its place on the orbit is written each tick)
     &:hover > .mover > circle:not(.ringBand):not(.starGlow):not(.pairRing),
     &:hover > .mover > rect {
@@ -364,6 +365,19 @@
 .orbSelected > .mover > .pairRing {
     stroke: var(--map-nav);
     stroke-width: 2.5;
+}
+
+// A black hole's photon ring (AccretionDisk.tsx), in its disk's color (`--ring`, set when a star tints the disk).
+// Pointed at, it burns brighter instead of an outline.
+.photonRing {
+    stroke: var(--ring, #ff5a1a);
+}
+
+.orb:hover > .photonRing,
+.part:hover > .photonRing {
+    stroke: color-mix(in srgb, var(--ring, #ff5a1a) 55%, #fff);
+    stroke-width: 3;
+    vector-effect: non-scaling-stroke;
 }
 
 // One partner of a pair: its own disc is ringed when it is pointed at or picked

@@ -7,13 +7,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
     COMPOSITIONS, STAR_TYPES, ZONES,
-    bodyColor, componentsOf, describeSize, fmtNum, gravityG, habAU, habitability, hostOf, isSlot, isStarry, lumOf, massEarths, massOf, starDrawPx, hasDisk, DISK_REACH, orbitAU, primaryOf, regionLabel, sectorOf, systemName, unitOf, yearDays, zoneOf,
+    bodyColor, componentsOf, describeSize, fmtNum, gravityG, habAU, habitability, hostOf, isSlot, isStarry, lumOf, massEarths, massOf, starDrawPx, hasDisk, feederOf, DISK_REACH, orbitAU, primaryOf, regionLabel, sectorOf, systemName, unitOf, yearDays, zoneOf,
 } from './data';
 import type { Body, Place } from './data';
 import { BodyFields, BodyIcon, ColorField, EditButtons, BodyName, SystemDot, BodyPortrait, BodyTexture, BodyTree, DeleteButton, designation, kindLabel, pairOf, RenameRow, TextFields, Travelogue, Writeup, placeTitle } from './parts';
 import type { CreateKind, PlanetSlot } from './parts';
 import type { Store } from './store';
-import { AccretionDisk } from './AccretionDisk';
+import { AccretionDisk, GasStream } from './AccretionDisk';
 import styles from './galaxy.module.scss';
 
 const cx = (...names: (string | false | null | undefined)[]) => names.filter(Boolean).join(' ');
@@ -391,9 +391,61 @@ function SystemDiagram({ place, selBodyId, onSelect, onEdit, onAdd, onBack, onFi
     const companionYear = (b: Body) => YEAR_SECONDS * Math.sqrt(yearDays(b.orbit, host ?? 'sunlike') / 365.25);
     /** Something round a companion star (`at`, in AU, round a star of light `lum`): a few seconds for the nearest, the far ones slower. */
     const satYear = (b: Body, j: number) => Math.max(6, Math.min(40, 6 + j * 4 + Math.sqrt(b.orbit) * 4));
+    /** The color a black hole's disk takes: the star feeding it (`feederOf`), if any. */
+    const tintOf = (b: Body) => {
+        const f = feederOf(place.bodies, b);
+        return f ? bodyColor(f) : undefined;
+    };
+    /** The black hole in `members` fed by another of them, with its feeder; the gas stream is drawn between those two only. */
+    const fedWithin = (members: Body[]) => {
+        for (const hole of members) {
+            const f = hasDisk(place.bodies, hole) ? feederOf(place.bodies, hole) : undefined;
+            const feeder = f && members.find((k) => k.id === f.id);
+            if (feeder) return { hole, feeder };
+        }
+        return null;
+    };
+    /**
+     * The gas stream inside a pair whose `members` go round (cx, cy) on radius `rr`, member j at angle `at(j)` when the clock
+     * starts (`still(j)` when drawn in line) and drawn `sizeOf` across: drawn once, turned with them (`stream.ts`).
+     */
+    const pairStream = (members: Body[], cx0: number, cy0: number, rr: number, at: (j: number) => number, still: (j: number) => number, sizeOf: (k: Body) => number, seconds: number) => {
+        const fed = fedWithin(members);
+        if (!fed) return null;
+        const pos = (k: Body): Point => {
+            const j = members.indexOf(k);
+            const a = inline ? still(j) : at(j);
+            return [cx0 + rr * Math.cos(a), cy0 + rr * Math.sin(a)];
+        };
+        const { hole, feeder } = fed;
+        return (
+            <GasStream key={`stream${hole.id}`} id={`galaxy-stream-${hole.id}`} star={pos(feeder)} starR={sizeOf(feeder)} hole={pos(hole)} diskR={sizeOf(hole)} color={bodyColor(feeder)} spin={inline ? undefined : spinner(`stream${hole.id}`, cx0, cy0, rr, seconds)} />
+        );
+    };
+    /** The gas stream between the primary star and companion star `b` (orbit radius `r`, drawn `px` across), when one of them is a black hole fed by the other. */
+    const orbitStream = (b: Body, r: number, i: number, px: number) => {
+        if (!star || b.kind !== 'star') return null;
+        const a = inline ? Math.PI / 2 : angle(place.id, i + 50);
+        const there: Point = [c.x + r * Math.cos(a), c.y + r * Math.sin(a)];
+        const here: Point = [c.x, c.y];
+        const fed = fedWithin([star, b]);
+        if (!fed) return null;
+        const holeIsStar = fed.hole.id === star.id;
+        return (
+            <GasStream
+                id={`galaxy-stream-${fed.hole.id}`}
+                star={holeIsStar ? there : here}
+                starR={holeIsStar ? px : starPx}
+                hole={holeIsStar ? here : there}
+                diskR={holeIsStar ? starPx : px}
+                color={bodyColor(fed.feeder)}
+                spin={inline ? undefined : spinner(`stream${fed.hole.id}`, c.x, c.y, r, companionYear(b))}
+            />
+        );
+    };
     /** A star's disc and glow at (x, y): `glowId` is an objectBoundingBox gradient, so it fits wherever the disc is carried. */
     const starDisc = (b: Body, x: number, y: number, px: number, glowId: string) => {
-        if (hasDisk(place.bodies, b)) return <AccretionDisk x={x} y={y} reach={px} spin={spinner(`disk${b.id}`, x, y, px, DISK_SECONDS)} />;
+        if (hasDisk(place.bodies, b)) return <AccretionDisk x={x} y={y} reach={px} tint={tintOf(b)} spin={spinner(`disk${b.id}`, x, y, px, DISK_SECONDS)} />;
         return (
         <>
             {b.type === 'black_hole' && <circle cx={x} cy={y} r={px + 6} fill='none' stroke='#f0b44c' strokeWidth='3' opacity='.7' className={styles.starGlow} />}
@@ -464,7 +516,7 @@ function SystemDiagram({ place, selBodyId, onSelect, onEdit, onAdd, onBack, onFi
                 {star && (
                     <g className={cx(styles.orb, selBodyId === star.id && styles.orbSelected)} onClick={(e) => (e.stopPropagation(), onSelect(star.id))} onDoubleClick={() => onEdit(star.id)}>
                         {hasDisk(place.bodies, star) ? (
-                            <AccretionDisk x={c.x} y={c.y} reach={starPx} spin={spinner(`disk${star.id}`, c.x, c.y, starPx, DISK_SECONDS)} />
+                            <AccretionDisk x={c.x} y={c.y} reach={starPx} tint={tintOf(star)} spin={spinner(`disk${star.id}`, c.x, c.y, starPx, DISK_SECONDS)} />
                         ) : (
                             <>
                                 {star.type === 'black_hole' && <circle cx={c.x} cy={c.y} r={starPx + 10} fill='none' stroke='#f0b44c' strokeWidth='5' opacity='.7' />}
@@ -495,6 +547,16 @@ function SystemDiagram({ place, selBodyId, onSelect, onEdit, onAdd, onBack, onFi
                                 k.kind === 'star' ? starDisc(k, 0, 0, px, `galaxy-glow-${k.id}`) : <g transform='translate(-8 -8)'><BodyIcon body={k} size={16} /></g>,
                             );
                         })}
+                        {pairStream(
+                            core,
+                            c.x,
+                            c.y,
+                            coreR,
+                            (j) => j * ((2 * Math.PI) / core.length) + angle(place.id, 0),
+                            (j) => Math.PI + j * ((2 * Math.PI) / core.length) + angle(place.id, 0),
+                            (k) => (k.kind === 'star' ? typePx(k) * 0.8 : 10),
+                            PAIR_SECONDS,
+                        )}
                         {besideStar ? (
                             <text x={c.x - starPx - 12} y={c.y + 22} textAnchor='end' className={styles.starName}>{root.name}</text>
                         ) : (
@@ -527,6 +589,7 @@ function SystemDiagram({ place, selBodyId, onSelect, onEdit, onAdd, onBack, onFi
                                                 k.kind === 'star' ? starDisc(k, 0, 0, Math.max(3, typePx(k) * COMPANION_SCALE * 0.6), `galaxy-glow-${k.id}`) : <g transform='translate(-6 -6)'><BodyIcon body={k} size={12} /></g>,
                                             ),
                                         )}
+                                        {pairStream(pair, 0, 0, px / 2, (j) => j * ((2 * Math.PI) / pair.length), (j) => j * Math.PI, (k) => Math.max(3, typePx(k) * COMPANION_SCALE * 0.6), PAIR_SECONDS)}
                                     </>
                                 )}
                                 {sats.map((m, j) => {
@@ -566,6 +629,7 @@ function SystemDiagram({ place, selBodyId, onSelect, onEdit, onAdd, onBack, onFi
                                     <text x={0} y={-px - 8 - sats.length * SAT_GAP} textAnchor='middle' className={styles.starName}>{b.name}</text>
                                 )}
                               </g>
+                                {orbitStream(b, r, i, px)}
                             </g>
                         );
                     }

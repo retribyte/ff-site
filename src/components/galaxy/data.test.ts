@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { designate, hasDisk, hostOf, starDrawPx, isMainSequence, lumOf, mainSequenceType, massOf, letters, MOON_ORBIT_REFS, ORBIT_REFS, roman, SIZE_REFS, vary, type Body, type BodyKind, type Ref } from './data';
+import { designate, feederOf, hasDisk, hostOf, starDrawPx, isMainSequence, lumOf, mainSequenceType, massOf, letters, MOON_ORBIT_REFS, ORBIT_REFS, roman, SIZE_REFS, vary, type Body, type BodyKind, type Ref } from './data';
 
 let nextId = 1;
 function body(kind: BodyKind, parentId: number | null, orbit: number, extra: Partial<Body> = {}): Body {
@@ -235,5 +235,34 @@ describe('accretion disks', () => {
         // Another black hole feeds nothing
         const twin = body('star', pair.id, 0.2, { type: 'black_hole' });
         expect(hasDisk([pair, hole, twin], hole)).toBe(false);
+    });
+
+    it('feeds a black hole from its nearest star only', () => {
+        const pair = body('barycenter', null, 0, { type: 'stars' });
+        const hole = body('star', pair.id, 0.1, { type: 'black_hole' });
+        const partner = body('star', pair.id, 0.2, { type: 'blue_giant' });
+        const far = body('star', hole.id, 30, { type: 'red_dwarf' });
+        // The pair partner beats a star going round it
+        expect(feederOf([pair, hole, partner, far], hole)).toBe(partner);
+        // Without a partner, the nearest of the stars going round it
+        const host = body('star', null, 0, { type: 'black_hole' });
+        const near = body('star', host.id, 2, { type: 'orange' });
+        const out = body('star', host.id, 40, { type: 'red_dwarf' });
+        expect(feederOf([host, out, near], host)).toBe(near);
+        // Else the star it goes round
+        const sun = body('star', null, 0, { type: 'orange' });
+        const round = body('star', sun.id, 40, { type: 'black_hole' });
+        expect(feederOf([sun, round], round)).toBe(sun);
+        // In a pair of pairs, the nearest star of the other pair
+        const outer = body('barycenter', null, 0, { type: 'stars' });
+        const lone = body('star', outer.id, 5, { type: 'black_hole' });
+        const inner = body('barycenter', outer.id, 5, { type: 'stars' });
+        const a = body('star', inner.id, 0.3, { type: 'red_dwarf' });
+        const b = body('star', inner.id, 0.1, { type: 'orange' });
+        expect(feederOf([outer, lone, inner, a, b], lone)).toBe(b);
+        // A supermassive one with nothing near still has a disk, but no feeder
+        const sgr = body('star', null, 0, { type: 'black_hole', massSun: 4.3e6 });
+        expect(feederOf([sgr], sgr)).toBeUndefined();
+        expect(hasDisk([sgr], sgr)).toBe(true);
     });
 });

@@ -806,24 +806,33 @@ export function starDrawPx(b: { type: string; massSun?: number | null }): number
 }
 /**
  * Whether the diagram draws a black hole with an accretion disk (`AccretionDisk.tsx`; worked out
- * here, never stored): one with a star to steal gas from (its pair partner, a star orbiting it, or
- * the star it orbits: an X-ray binary), or a supermassive one (SUPERMASSIVE_SUNS and up), which its
- * galaxy keeps feeding. A small black hole alone has none. Every disk looks the same (the user's
- * ruling, 2026-12-08).
+ * here, never stored): one with a star to steal gas from (`feederOf`: an X-ray binary), or a
+ * supermassive one (SUPERMASSIVE_SUNS and up), which its galaxy keeps feeding. A small black hole
+ * alone has none.
  */
 export const SUPERMASSIVE_SUNS = 1e5;
 export function hasDisk(bodies: Body[], b: Body): boolean {
     if (b.kind !== 'star' || b.type !== 'black_hole') return false;
-    if (starMass(b.type, b.massSun) >= SUPERMASSIVE_SUNS) return true;
-    const shining = (k: Body | undefined) => !!k && k.kind === 'star' && k.type !== 'black_hole';
+    return starMass(b.type, b.massSun) >= SUPERMASSIVE_SUNS || !!feederOf(bodies, b);
+}
+/**
+ * The star a black hole feeds on, if any: the nearest shining one. Its pair partner (inside a
+ * pair of pairs, the nearest star of the other pair), else the nearest star going round it, else
+ * the star it goes round. Only the nearest feeds: in a real system only a star close enough to
+ * spill gas does, and the others just orbit. The disk's outer edge takes this star's color (the
+ * user's ruling, 2026-12-09, replacing "every disk looks the same") and the diagram draws the
+ * stream of gas from it.
+ */
+export function feederOf(bodies: Body[], b: Body): Body | undefined {
+    if (b.kind !== 'star' || b.type !== 'black_hole') return undefined;
+    const nearest = (ks: Body[]) => ks.filter((k) => k.kind === 'star' && k.type !== 'black_hole').sort((x, y) => x.orbit - y.orbit)[0];
     const parent = bodies.find((p) => p.id === b.parentId);
-    const neighbours = [
-        parent,
-        ...bodies.filter((k) => k.parentId === b.id),
-        // The other star(s) of its pair, and, inside a pair of pairs, theirs
-        ...(parent?.kind === 'barycenter' ? componentsOf(bodies, parent).flatMap((k) => (k.kind === 'barycenter' ? componentsOf(bodies, k) : [k])) : []),
-    ];
-    return neighbours.some(shining);
+    if (parent?.kind === 'barycenter') {
+        const others = componentsOf(bodies, parent).filter((k) => k.id !== b.id);
+        const partner = nearest(others) ?? nearest(others.flatMap((k) => componentsOf(bodies, k)));
+        if (partner) return partner;
+    }
+    return nearest(bodies.filter((k) => k.parentId === b.id)) ?? nearest(parent ? [parent] : []);
 }
 /** How far a disk reaches, in the hole's drawn radii (the layout makes room for it). */
 export const DISK_REACH = 3;
