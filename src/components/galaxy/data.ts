@@ -44,6 +44,8 @@ export interface Body {
     type: string;
     /** radius in km (planets, moons). Stars take theirs from the type. A barycenter's is how far out its pair reaches, set by `designate`. */
     radiusKm: number;
+    /** Stars: mass in Suns, set by a member who knows it. Null or left out: the type's usual mass (`starMass`). */
+    massSun?: number | null;
     /** AU round a star or a pair of stars, km round anything else (`unitOf`); belts: the middle of the band. 0 for the system's primary. */
     orbit: number;
     /** Belts: how wide the band is, in the unit of its orbit. */
@@ -120,6 +122,7 @@ export interface ApiBody {
     slug: string | null;
     type: string;
     radiusKm: number | null;
+    massSun?: number | null;
     orbit: number | null;
     width?: number | null;
     ordinal?: number | null;
@@ -173,6 +176,7 @@ export function fromApi(p: ApiPlace): Place {
             parentId: b.parentId,
             type: b.type,
             radiusKm: b.radiusKm ?? 696000,
+            massSun: b.massSun ?? null,
             orbit: b.orbit ?? 0,
             width: b.width ?? undefined,
             ordinal: b.ordinal ?? null,
@@ -255,13 +259,13 @@ export const isSlot = (b: Body) => b.kind === 'planet' || (b.kind === 'barycente
 export const componentsOf = (bodies: Body[], b: Body) => (b.kind !== 'barycenter' ? [] : bodies.filter((k) => k.parentId === b.id && (b.type === 'stars' ? isStarry(k) : k.kind === 'planet')));
 /** Suns for a star or a pair of stars, Earths for anything else (a pair of planets: both). */
 export function massOf(bodies: Body[], b: Body): number {
-    if (b.kind === 'star') return STAR_TYPES[b.type]?.mass ?? 1;
+    if (b.kind === 'star') return starMass(b.type, b.massSun);
     if (b.kind === 'barycenter') return componentsOf(bodies, b).reduce((sum, k) => sum + massOf(bodies, k), 0);
     return massEarths(b);
 }
 /** Suns' worth of light: a star's, or both of a pair's. */
 export function lumOf(bodies: Body[], b: Body): number {
-    if (b.kind === 'star') return STAR_TYPES[b.type]?.lum ?? 1;
+    if (b.kind === 'star') return starLum(b.type, b.massSun);
     return componentsOf(bodies, b).reduce((sum, k) => sum + lumOf(bodies, k), 0);
 }
 const byMass = (bodies: Body[]) => (a: Body, b: Body) => massOf(bodies, b) - massOf(bodies, a) || a.id - b.id;
@@ -775,6 +779,57 @@ export const STAR_TYPES: Record<string, { label: string; color: string; lum: num
     black_hole: { label: 'Black hole', color: '#17131f', lum: 0, mass: 10, px: 20 },
 };
 
+/**
+ * The main-sequence types, lightest first, each with the least mass (Suns) it starts at.
+ * A star of one of these is reclassified from a mass typed in, and its light follows its
+ * mass. A red giant, neutron star or black hole keeps its type: only the mass moves.
+ */
+const MAIN_SEQUENCE: [type: string, from: number][] = [['red_dwarf', 0], ['orange', 0.5], ['sunlike', 0.85], ['white', 1.4], ['blue_giant', 3]];
+export const isMainSequence = (type: string) => MAIN_SEQUENCE.some(([t]) => t === type);
+/** The main-sequence type a star of this mass (Suns) is. */
+export const mainSequenceType = (mass: number) => MAIN_SEQUENCE.filter(([, from]) => mass >= from).pop()![0];
+/** Suns: the mass a member set, else the type's usual. */
+export const starMass = (type: string, massSun?: number | null) => massSun ?? STAR_TYPES[type]?.mass ?? 1;
+/** Suns' worth of light. A main-sequence star with a mass set shines as that mass does (about M^3.5); otherwise the type's usual. */
+export const starLum = (type: string, massSun?: number | null) => (massSun != null && isMainSequence(type) ? massSun ** 3.5 : (STAR_TYPES[type]?.lum ?? 1));
+/**
+ * How big a star is drawn, before the diagram's own scaling. A black hole with a mass set
+ * grows with it in log steps (its horizon is in proportion to its mass, which runs over
+ * twenty orders of magnitude): 8 px per tenfold from the usual 10 Suns at 20 px, between
+ * 6 px (a tiny one) and 100 px, which the heaviest mass allowed (1e11 Suns) reaches.
+ * Sagittarius A's 4.3 million Suns is about 65.
+ */
+export function starDrawPx(b: { type: string; massSun?: number | null }): number {
+    const px = STAR_TYPES[b.type]?.px ?? 24;
+    if (b.type !== 'black_hole' || b.massSun == null) return px;
+    return Math.max(6, Math.min(100, px + 8 * Math.log10(b.massSun / STAR_TYPES.black_hole.mass)));
+}
+/**
+ * Whether the diagram draws a black hole with an accretion disk (`AccretionDisk.tsx`; worked out
+ * here, never stored): one with a star to steal gas from (its pair partner, a star orbiting it, or
+ * the star it orbits: an X-ray binary), or a supermassive one (SUPERMASSIVE_SUNS and up), which its
+ * galaxy keeps feeding. A small black hole alone has none. Every disk looks the same (the user's
+ * ruling, 2026-12-08).
+ */
+export const SUPERMASSIVE_SUNS = 1e5;
+export function hasDisk(bodies: Body[], b: Body): boolean {
+    if (b.kind !== 'star' || b.type !== 'black_hole') return false;
+    if (starMass(b.type, b.massSun) >= SUPERMASSIVE_SUNS) return true;
+    const shining = (k: Body | undefined) => !!k && k.kind === 'star' && k.type !== 'black_hole';
+    const parent = bodies.find((p) => p.id === b.parentId);
+    const neighbours = [
+        parent,
+        ...bodies.filter((k) => k.parentId === b.id),
+        // The other star(s) of its pair, and, inside a pair of pairs, theirs
+        ...(parent?.kind === 'barycenter' ? componentsOf(bodies, parent).flatMap((k) => (k.kind === 'barycenter' ? componentsOf(bodies, k) : [k])) : []),
+    ];
+    return neighbours.some(shining);
+}
+/** How far a disk reaches, in the hole's drawn radii (the layout makes room for it). */
+export const DISK_REACH = 3;
+/** What a mass typed in may be, in Suns: black holes anything, down to a tiny one. */
+export const starMassBounds = (type: string): [number, number] => (type === 'black_hole' ? [1e-9, 1e11] : [0.01, 1000]);
+
 export const COMPOSITIONS: Record<string, { label: string; color: string; density: number }> = {
     rocky: { label: 'Rocky', color: '#b98a64', density: 1 },
     ocean: { label: 'Ocean', color: '#3f8fd6', density: 0.9 },
@@ -890,7 +945,9 @@ export const ZONES: { key: Zone; label: string; color: string; factor: number }[
 ];
 
 /** A star's type as a Host. */
-const hostFrom = (h: string | Host): Host => (typeof h === 'string' ? { lum: STAR_TYPES[h]?.lum ?? 1, mass: STAR_TYPES[h]?.mass ?? 1, hole: h === 'black_hole' } : h);
+const hostFrom = (h: string | Host): Host => (typeof h === 'string' ? starHost(h) : h);
+/** A star of this type (and mass, if set) as a Host. */
+export const starHost = (type: string, massSun?: number | null): Host => ({ lum: starLum(type, massSun), mass: starMass(type, massSun), hole: type === 'black_hole' });
 
 /** Distance (AU) at which a planet gets Earth's sunlight from this star (a type) or Host. */
 export const habAU = (host: string | Host) => Math.sqrt(Math.max(hostFrom(host).lum, 0.0005));

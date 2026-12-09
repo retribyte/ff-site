@@ -7,12 +7,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
     COMPOSITIONS, STAR_TYPES, ZONES,
-    bodyColor, componentsOf, describeSize, fmtNum, gravityG, habAU, habitability, hostOf, isSlot, isStarry, lumOf, massEarths, massOf, orbitAU, primaryOf, regionLabel, sectorOf, systemName, unitOf, yearDays, zoneOf,
+    bodyColor, componentsOf, describeSize, fmtNum, gravityG, habAU, habitability, hostOf, isSlot, isStarry, lumOf, massEarths, massOf, starDrawPx, hasDisk, DISK_REACH, orbitAU, primaryOf, regionLabel, sectorOf, systemName, unitOf, yearDays, zoneOf,
 } from './data';
 import type { Body, Place } from './data';
 import { BodyFields, BodyIcon, ColorField, EditButtons, BodyName, SystemDot, BodyPortrait, BodyTexture, BodyTree, DeleteButton, designation, kindLabel, pairOf, RenameRow, TextFields, Travelogue, Writeup, placeTitle } from './parts';
 import type { CreateKind, PlanetSlot } from './parts';
 import type { Store } from './store';
+import { AccretionDisk } from './AccretionDisk';
 import styles from './galaxy.module.scss';
 
 const cx = (...names: (string | false | null | undefined)[]) => names.filter(Boolean).join(' ');
@@ -47,6 +48,8 @@ const BELT_LANES = [
 /** How far the temperate band's edges fade, and how far the star's glow reaches past its disc. */
 const HAB_SOFT = 10;
 const HAB_COLOR = '#6fd18a';
+/** How long a black hole's disk takes to turn once, on the orbit clock (one unit is 5 seconds while moving): a minute. */
+const DISK_SECONDS = 12;
 const STAR_GLOW = 30;
 
 /** How many times a second the bodies step along their orbits. */
@@ -73,6 +76,8 @@ const MONTH_SECONDS = 8;
 
 type Point = [number, number];
 const translateTo = ([x, y]: Point) => `translate(${x.toFixed(2)} ${y.toFixed(2)})`;
+/** A turn of `a` radians about (cx, cy), as an SVG transform attribute. */
+const rotateAbout = (a: number, cx: number, cy: number) => `rotate(${((a * 180) / Math.PI).toFixed(2)} ${cx.toFixed(2)} ${cy.toFixed(2)})`;
 
 function SystemDiagram({ place, selBodyId, onSelect, onEdit, onAdd, onBack, onFits, moving, onMoving }: { place: Place; selBodyId: number | null; onSelect: (id: number | null) => void; onEdit: (id: number) => void; onAdd?: (slot?: PlanetSlot) => void; /** Back to the galaxy. */ onBack: () => void; /** In line: whether the whole drawing clears the open sheet, reported whenever that changes. */ onFits: (fits: boolean) => void; /** Bodies travel round their orbits. */ moving: boolean; onMoving: (on: boolean) => void }) {
     const hostRef = useRef<HTMLDivElement>(null);
@@ -202,6 +207,19 @@ function SystemDiagram({ place, selBodyId, onSelect, onEdit, onAdd, onBack, onFi
             transform: translateTo(here),
         };
     };
+    // Parts that turn in place (a black hole's disk), on the same clock: `turn` is where each was last written, in radians
+    const spinners = useRef(new Map<string, { node: SVGElement; cx: number; cy: number; reach: number; seconds: number; turn: number }>());
+    /** Marks a part that turns about (cx, cy) once in `seconds` of the clock; `reach` is how far out it is drawn. Spread onto the element. */
+    const spinner = (key: string, cx: number, cy: number, reach: number, seconds: number) => {
+        const turn = turned(clock.current, seconds);
+        return {
+            ref: (node: SVGElement | null) => {
+                if (node) spinners.current.set(key, { node, cx, cy, reach, seconds, turn });
+                else spinners.current.delete(key);
+            },
+            transform: rotateAbout(turn, cx, cy),
+        };
+    };
     useEffect(() => {
         if (!moving || inline) return;
         let last = performance.now();
@@ -221,6 +239,13 @@ function SystemDiagram({ place, selBodyId, onSelect, onEdit, onAdd, onBack, onFi
                 if (Math.hypot(p[0] - m.last[0], p[1] - m.last[1]) < minStep) continue;
                 m.last = p;
                 m.node.setAttribute('transform', translateTo(p));
+            }
+            for (const s of spinners.current.values()) {
+                const turn = turned(clock.current, s.seconds);
+                // Skipped until its rim has moved far enough to see, as the movers are
+                if (Math.abs(turn - s.turn) * s.reach < minStep) continue;
+                s.turn = turn;
+                s.node.setAttribute('transform', rotateAbout(turn, s.cx, s.cy));
             }
         });
         return () => cancelAnimationFrame(raf);
@@ -246,7 +271,10 @@ function SystemDiagram({ place, selBodyId, onSelect, onEdit, onAdd, onBack, onFi
     // On a wide screen the panels cover the left edge, so the star sits right of center.
     const inset = W > 900 ? 400 : 0;
     const c = { x: inset + (W - inset) / 2, y: inline ? 0 : Hh / 2 };
-    const typePx = (b: Body | undefined) => (STAR_TYPES[b?.type ?? '']?.px ?? 24) * 1.25;
+    // A black hole with a disk takes the room its disk reaches (`DISK_REACH`), not just its shadow
+    const typePx = (b: Body | undefined) => {
+        return (b ? starDrawPx(b) : 24) * 1.25 * (b && hasDisk(place.bodies, b) ? DISK_REACH : 1);
+    };
     // A pair at the center: its stars a little smaller, going round on a circle as wide as the larger of them
     const coreR = core.length ? Math.max(...core.map((k) => (k.kind === 'star' ? typePx(k) * 0.8 : 12))) + 4 : 0;
     const starPx = core.length ? coreR + Math.max(...core.map((k) => (k.kind === 'star' ? typePx(k) * 0.8 : 12))) : typePx(star);
@@ -285,6 +313,8 @@ function SystemDiagram({ place, selBodyId, onSelect, onEdit, onAdd, onBack, onFi
         return px + sats.length * SAT_GAP + 8;
     };
     const base = starPx + 14;
+    // In line the name goes left of the star, unless a big star (a black hole's disk) leaves it no room there: then under it, as on wide screens
+    const besideStar = inline && c.x - starPx - 12 > 90;
     const room = maxR - base - (onAdd ? 34 : 0);
     const farthest = Math.log(Math.max(1, ...planets.map((p) => p.orbit), ...starBelts.map((b) => b.orbit), ...companions.map((b) => b.orbit)) + 1);
     const k = Math.min(150, room / Math.max(farthest, 0.2));
@@ -362,13 +392,16 @@ function SystemDiagram({ place, selBodyId, onSelect, onEdit, onAdd, onBack, onFi
     /** Something round a companion star (`at`, in AU, round a star of light `lum`): a few seconds for the nearest, the far ones slower. */
     const satYear = (b: Body, j: number) => Math.max(6, Math.min(40, 6 + j * 4 + Math.sqrt(b.orbit) * 4));
     /** A star's disc and glow at (x, y): `glowId` is an objectBoundingBox gradient, so it fits wherever the disc is carried. */
-    const starDisc = (b: Body, x: number, y: number, px: number, glowId: string) => (
+    const starDisc = (b: Body, x: number, y: number, px: number, glowId: string) => {
+        if (hasDisk(place.bodies, b)) return <AccretionDisk x={x} y={y} reach={px} spin={spinner(`disk${b.id}`, x, y, px, DISK_SECONDS)} />;
+        return (
         <>
             {b.type === 'black_hole' && <circle cx={x} cy={y} r={px + 6} fill='none' stroke='#f0b44c' strokeWidth='3' opacity='.7' className={styles.starGlow} />}
             <circle cx={x} cy={y} r={px + STAR_GLOW * 0.6} fill={`url(#${glowId})`} className={styles.starGlow} />
             <circle cx={x} cy={y} r={px} fill={bodyColor(b)} className={styles.partDisc} />
         </>
-    );
+        );
+    };
     /** One partner of a pair, carried round the pair's center: selectable on its own, ringed only when it is the one pointed at or picked. */
     const partner = (k: Body, carry: { ref: (node: SVGGElement | SVGCircleElement | null) => void; transform: string }, drawn: React.ReactNode) => (
         <g key={k.id} className={styles.mover} {...carry}>
@@ -430,10 +463,16 @@ function SystemDiagram({ place, selBodyId, onSelect, onEdit, onAdd, onBack, onFi
                 {hab && <circle cx={c.x} cy={c.y} r={hab[1] + HAB_SOFT} fill='url(#galaxy-hab-zone)' className={styles.habZone} />}
                 {star && (
                     <g className={cx(styles.orb, selBodyId === star.id && styles.orbSelected)} onClick={(e) => (e.stopPropagation(), onSelect(star.id))} onDoubleClick={() => onEdit(star.id)}>
-                        {star.type === 'black_hole' && <circle cx={c.x} cy={c.y} r={starPx + 10} fill='none' stroke='#f0b44c' strokeWidth='5' opacity='.7' />}
-                        <circle cx={c.x} cy={c.y} r={starPx + STAR_GLOW} fill='url(#galaxy-star-glow)' className={styles.starGlow} />
-                        <circle cx={c.x} cy={c.y} r={starPx} fill={bodyColor(star)} />
-                        {inline ? (
+                        {hasDisk(place.bodies, star) ? (
+                            <AccretionDisk x={c.x} y={c.y} reach={starPx} spin={spinner(`disk${star.id}`, c.x, c.y, starPx, DISK_SECONDS)} />
+                        ) : (
+                            <>
+                                {star.type === 'black_hole' && <circle cx={c.x} cy={c.y} r={starPx + 10} fill='none' stroke='#f0b44c' strokeWidth='5' opacity='.7' />}
+                                <circle cx={c.x} cy={c.y} r={starPx + STAR_GLOW} fill='url(#galaxy-star-glow)' className={styles.starGlow} />
+                                <circle cx={c.x} cy={c.y} r={starPx} fill={bodyColor(star)} />
+                            </>
+                        )}
+                        {besideStar ? (
                             <text x={c.x - starPx - 12} y={c.y + 22} textAnchor='end' className={styles.starName}>{star.name}</text>
                         ) : (
                             <text x={c.x} y={c.y + starPx + 20} textAnchor='middle' className={styles.starName}>{star.name}</text>
@@ -456,7 +495,7 @@ function SystemDiagram({ place, selBodyId, onSelect, onEdit, onAdd, onBack, onFi
                                 k.kind === 'star' ? starDisc(k, 0, 0, px, `galaxy-glow-${k.id}`) : <g transform='translate(-8 -8)'><BodyIcon body={k} size={16} /></g>,
                             );
                         })}
-                        {inline ? (
+                        {besideStar ? (
                             <text x={c.x - starPx - 12} y={c.y + 22} textAnchor='end' className={styles.starName}>{root.name}</text>
                         ) : (
                             <text x={c.x} y={c.y + starPx + 20} textAnchor='middle' className={styles.starName}>{root.name}</text>

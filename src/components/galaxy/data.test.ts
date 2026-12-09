@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { designate, letters, MOON_ORBIT_REFS, ORBIT_REFS, roman, SIZE_REFS, vary, type Body, type BodyKind, type Ref } from './data';
+import { designate, hasDisk, hostOf, starDrawPx, isMainSequence, lumOf, mainSequenceType, massOf, letters, MOON_ORBIT_REFS, ORBIT_REFS, roman, SIZE_REFS, vary, type Body, type BodyKind, type Ref } from './data';
 
 let nextId = 1;
 function body(kind: BodyKind, parentId: number | null, orbit: number, extra: Partial<Body> = {}): Body {
@@ -179,5 +179,61 @@ describe('vary', () => {
     it('moves along a scale with no references', () => {
         const v = vary(100, [], [1, 1e4], () => 0.99);
         expect(v).not.toBe(100);
+    });
+});
+
+describe('star mass', () => {
+    it('reclassifies a main-sequence star from its mass, the usual type masses landing on their own type', () => {
+        expect([0.1, 0.3, 0.6, 1, 1.2, 2, 3, 15, 200].map(mainSequenceType)).toEqual(['red_dwarf', 'red_dwarf', 'orange', 'sunlike', 'sunlike', 'white', 'blue_giant', 'blue_giant', 'blue_giant']);
+        expect(['red_giant', 'neutron', 'black_hole'].some(isMainSequence)).toBe(false);
+    });
+    it('uses the type\'s mass and light until a mass is set; light then follows it on the main sequence only', () => {
+        const sun = body('star', null, 0, { type: 'sunlike' });
+        expect([massOf([sun], sun), lumOf([sun], sun)]).toEqual([1, 1]);
+        const heavy = { ...sun, massSun: 2 };
+        expect(massOf([heavy], heavy)).toBe(2);
+        expect(lumOf([heavy], heavy)).toBeCloseTo(2 ** 3.5);
+        const giant = body('star', null, 0, { type: 'red_giant', massSun: 3 });
+        expect([massOf([giant], giant), lumOf([giant], giant)]).toEqual([3, 400]);
+        const hole = body('star', null, 0, { type: 'black_hole', massSun: 1e-6 });
+        expect(hostOf([hole], hole)).toEqual({ lum: 0, mass: 1e-6, hole: true });
+    });
+    it('weighs a pair of stars as the sum of their set masses', () => {
+        const pair = body('barycenter', null, 0, { type: 'stars' });
+        const a = body('star', pair.id, 0.2, { type: 'sunlike', massSun: 1.1 });
+        const b = body('star', pair.id, 0.3, { type: 'red_dwarf' });
+        expect(massOf([pair, a, b], pair)).toBeCloseTo(1.4);
+    });
+    it('draws a black hole by its mass, in log steps between a floor and a ceiling; other stars by type', () => {
+        expect(starDrawPx({ type: 'black_hole' })).toBe(20);
+        expect(starDrawPx({ type: 'black_hole', massSun: 10 })).toBe(20);
+        expect(starDrawPx({ type: 'black_hole', massSun: 4305599 })).toBeCloseTo(65.1, 1);
+        expect([starDrawPx({ type: 'black_hole', massSun: 1e-9 }), starDrawPx({ type: 'black_hole', massSun: 1e11 })]).toEqual([6, 100]);
+        expect(starDrawPx({ type: 'sunlike', massSun: 1e6 })).toBe(24);
+    });
+});
+
+describe('accretion disks', () => {
+    it('gives a disk to a supermassive black hole, and to a small one only when a star feeds it', () => {
+        const sgr = body('star', null, 0, { type: 'black_hole', massSun: 4305599 });
+        expect(hasDisk([sgr], sgr)).toBe(true);
+        const lone = body('star', null, 0, { type: 'black_hole' });
+        expect(hasDisk([lone], lone)).toBe(false);
+        // One of a pair with a star
+        const pair = body('barycenter', null, 0, { type: 'stars' });
+        const hole = body('star', pair.id, 0.1, { type: 'black_hole' });
+        const sun = body('star', pair.id, 0.2, { type: 'sunlike' });
+        expect(hasDisk([pair, hole, sun], hole)).toBe(true);
+        expect(hasDisk([pair, hole, sun], sun)).toBe(false);
+        // A star going round it, or it going round a star
+        const host = body('star', null, 0, { type: 'black_hole' });
+        const companion = body('star', host.id, 40, { type: 'red_dwarf' });
+        expect(hasDisk([host, companion], host)).toBe(true);
+        const star = body('star', null, 0, { type: 'orange' });
+        const round = body('star', star.id, 40, { type: 'black_hole' });
+        expect(hasDisk([star, round], round)).toBe(true);
+        // Another black hole feeds nothing
+        const twin = body('star', pair.id, 0.2, { type: 'black_hole' });
+        expect(hasDisk([pair, hole, twin], hole)).toBe(false);
     });
 });

@@ -12,7 +12,7 @@ import { seasonOrder } from '@/lib/seasons';
 import { isValidSlug, slugify } from '@/lib/slug';
 import {
     BELT_TYPES, BELT_WIDTH_RANGE, MOON_ORBIT_RANGE, PAIR_PLANET_RANGE, PAIR_PLANET_REFS, PAIR_STAR_RANGE, PAIR_STAR_REFS, BELT_WIDTH_REFS, COMPOSITIONS, LANDMARK_CATEGORIES, MOON_ORBIT_REFS, ORBIT_RANGE, ORBIT_REFS, REGIONS, RING_WIDTH_RANGE, RING_WIDTH_REFS, SIZE_RANGE, SIZE_REFS, STAR_TYPES, ZONES,
-    beltDraft, beltWidthMax, bodyColor, landColor, describeSize, fmtNum, fromT, fullAddress, gravityG, habAU, lifted, planetNumber, randomPointIn, regionAt, regionLabel, letters, ringRange, roman, satelliteRange, stationMark, wouldBe, wouldPair, hostOf, isSlot, isStarry, massOf, massEarths, orbitAU, primaryOf, unitOf, sectorOf, toT, vary, yearDays, zoneOf, placeTitle,
+    beltDraft, beltWidthMax, bodyColor, landColor, describeSize, fmtNum, fromT, fullAddress, gravityG, habAU, lifted, planetNumber, randomPointIn, regionAt, regionLabel, letters, ringRange, roman, satelliteRange, stationMark, wouldBe, wouldPair, hostOf, isSlot, isStarry, massOf, massEarths, orbitAU, isMainSequence, mainSequenceType, starHost, starMass, starMassBounds, starDrawPx, primaryOf, unitOf, sectorOf, toT, vary, yearDays, zoneOf, placeTitle,
 } from './data';
 import type { Body, BodyKind, Draft, Host, Place, Ref, RegionKey, Vec3 } from './data';
 import type { Store, Where } from './store';
@@ -171,6 +171,8 @@ function ScaleInput({ label, value, onChange, refs, range, readout, starType, si
 export interface BodyDraft {
     type: string;
     radiusKm: number;
+    /** Stars: mass in Suns; null or left out = the type's usual. */
+    massSun?: number | null;
     orbit: number;
     /** Belts: how wide the band is. */
     width?: number;
@@ -263,10 +265,20 @@ export function BodyFields({ kind, draft, onChange, starType, system, selfId, pl
         return (
             <>
                 <div className={styles.field}>
-                    <div className={styles.fieldHead}><span className='pixel-label'>Kind of star</span></div>
+                    <div className={styles.fieldHead}>
+                        <span className='pixel-label'>Kind of star</span>
+                        {/* A mass typed in reclassifies a main-sequence star; a giant, neutron star or black hole keeps its type */}
+                        <Readout
+                            text={`${fmtNum(starMass(draft.type, draft.massSun))} M☉`}
+                            value={starMass(draft.type, draft.massSun)}
+                            unit='M☉'
+                            bounds={starMassBounds(draft.type)}
+                            onChange={(m) => onChange({ massSun: m, ...(isMainSequence(draft.type) && { type: mainSequenceType(m) }) })}
+                        />
+                    </div>
                     <div className={styles.chips}>
                         {Object.entries(STAR_TYPES).map(([key, s]) => (
-                            <button key={key} type='button' className={cx(styles.chip, draft.type === key && styles.chipOn)} style={{ '--chip': s.color } as React.CSSProperties} onClick={() => onChange({ type: key })}>
+                            <button key={key} type='button' className={cx(styles.chip, draft.type === key && styles.chipOn)} style={{ '--chip': s.color } as React.CSSProperties} onClick={() => onChange({ type: key, massSun: null })}>
                                 <i className={styles.chipDot} />{s.label}
                             </button>
                         ))}
@@ -877,7 +889,7 @@ export function SystemDot({ place }: { place: Place }) {
     const size = 44;
     const r = size / (stars.length * 0.9 + 1.3);
     const step = (size - 2 * r) / (stars.length - 1);
-    const biggest = Math.max(...stars.map((b) => STAR_TYPES[b.type]?.px ?? 24));
+    const biggest = Math.max(...stars.map(starDrawPx));
     return (
         <svg className={styles.starDots} width={size} height={size} viewBox={`0 0 ${size} ${size}`} role='img' aria-label={`${stars.length} stars`}>
             <defs>
@@ -889,7 +901,7 @@ export function SystemDot({ place }: { place: Place }) {
             {/* B and the rest behind, A last so it sits in front */}
             {stars.map((b, i) => ({ b, i })).reverse().map(({ b, i }) => {
                 const at = r + i * step;
-                const rr = r * (0.75 + 0.25 * ((STAR_TYPES[b.type]?.px ?? 24) / biggest));
+                const rr = r * (0.75 + 0.25 * (starDrawPx(b) / biggest));
                 return (
                     <g key={b.id}>
                         <circle cx={at} cy={at} r={rr} fill={bodyColor(b)} stroke={b.type === 'black_hole' ? '#f0b44c' : 'rgba(0, 0, 0, 0.5)'} strokeWidth='1.5' />
@@ -1306,6 +1318,7 @@ export function CreateFlow({ store, onDone, slot, at: spot, kind: asked }: { sto
     const [hostId, setHostId] = useState<number | null>(ctxHost?.id ?? null);
     const [where, setWhere] = useState<Where | null>(() => (spot ? { pos: lifted(spot), precision: 'exact' } : null));
     const [starType, setStarType] = useState('sunlike');
+    const [starMassSun, setStarMassSun] = useState<number | null>(null);
     const [category, setCategory] = useState('landmark');
     // A slot's planet keeps its number and starts on its orbit, moved no nearer either neighbour than the slot allows
     const { between: slotBetween, ...slotAt } = slot ?? {};
@@ -1348,7 +1361,7 @@ export function CreateFlow({ store, onDone, slot, at: spot, kind: asked }: { sto
     const planetHost = parentSystem ? (systemHosts.find((b) => b.id === hostId) ?? primaryOf(parentSystem)) : undefined;
     const needsWhere = kind === 'system' || kind === 'landmark' || (kind === 'planet' && !parentSystem);
     const hostLight: string | Host =
-        kind === 'planet' ? (parentSystem ? (hostOf(parentSystem.bodies, planetHost) ?? 'sunlike') : starType) : satRoundStar ? (hostOf(parentPlanet!.p.bodies, parentPlanet!.b) ?? 'sunlike') : 'sunlike';
+        kind === 'planet' ? (parentSystem ? (hostOf(parentSystem.bodies, planetHost) ?? 'sunlike') : starHost(starType, starMassSun)) : satRoundStar ? (hostOf(parentPlanet!.p.bodies, parentPlanet!.b) ?? 'sunlike') : 'sunlike';
     // A planet of a known star, a moon, a belt or a companion star may go by its designation alone
     const nameOptional = (kind === 'planet' && !!parentSystem) || (kind === 'moon' && !!parentPlanet) || (kind === 'belt' && !!parentPrimary) || (kind === 'companion' && !!parentHost);
     // Everything Done needs but the step-3 details; the "Where does it go?" page waits for it too
@@ -1359,7 +1372,7 @@ export function CreateFlow({ store, onDone, slot, at: spot, kind: asked }: { sto
     // What lights a planet of the chosen system (`hostLight` is worked out for the kind already picked, which may not be a planet)
     const planetLight = (): string | Host => {
         const sys = systems.find((p) => p.id === systemId);
-        if (!sys) return starType;
+        if (!sys) return starHost(starType, starMassSun);
         return hostOf(sys.bodies, sys.bodies.filter(isStarry).find((b) => b.id === hostId) ?? primaryOf(sys)) ?? 'sunlike';
     };
 
@@ -1396,12 +1409,12 @@ export function CreateFlow({ store, onDone, slot, at: spot, kind: asked }: { sto
             if (p) store.select(p.id);
             ok = !!p;
         } else if (kind === 'system') {
-            const p = await store.addPlace({ kind: 'system', name: called, where: where!, star: { kind: 'star', name: called, type: starType } });
+            const p = await store.addPlace({ kind: 'system', name: called, where: where!, star: { kind: 'star', name: called, type: starType, massSun: starMassSun } });
             if (p) store.openSystem(p.id);
             ok = !!p;
         } else if (kind === 'planet' && !parentSystem) {
             const planet = { kind: 'planet' as const, name: called, ...draft, ordinal };
-            const p = await store.addPlace({ kind: 'system', name: null, where: where!, star: { kind: 'star', name: null, type: starType, children: [planet] } });
+            const p = await store.addPlace({ kind: 'system', name: null, where: where!, star: { kind: 'star', name: null, type: starType, massSun: starMassSun, children: [planet] } });
             if (p) store.openSystem(p.id, p.bodies.find((b) => b.kind === 'planet')?.id ?? null);
             ok = !!p;
         } else if (kind === 'planet' && parentSystem) {
@@ -1409,7 +1422,7 @@ export function CreateFlow({ store, onDone, slot, at: spot, kind: asked }: { sto
             if (id) store.openSystem(parentSystem.id, id);
             ok = !!id;
         } else if (kind === 'companion' && parentHost) {
-            const id = await store.addBody(parentHost.p.id, parentHost.b.id, { kind: 'star', name: called || null, type: draft.type, orbit: draft.orbit });
+            const id = await store.addBody(parentHost.p.id, parentHost.b.id, { kind: 'star', name: called || null, type: draft.type, massSun: draft.massSun, orbit: draft.orbit });
             if (id) store.openSystem(parentHost.p.id, id);
             ok = !!id;
         } else if (kind === 'belt' && parentPrimary) {
@@ -1532,7 +1545,15 @@ export function CreateFlow({ store, onDone, slot, at: spot, kind: asked }: { sto
 
     const whereField = needsWhere && <WherePicker store={store} where={where} onChange={setWhere} />;
     const starField = (kind === 'system' || (kind === 'planet' && !parentSystem)) && (
-        <BodyFields kind='star' draft={{ ...draft, type: starType }} onChange={(p) => p.type && setStarType(p.type)} starType={starType} />
+        <BodyFields
+            kind='star'
+            draft={{ ...draft, type: starType, massSun: starMassSun }}
+            onChange={(p) => {
+                if (p.type) setStarType(p.type);
+                if (p.massSun !== undefined) setStarMassSun(p.massSun);
+            }}
+            starType={starHost(starType, starMassSun)}
+        />
     );
     const bodyFields = kind !== 'system' && kind !== 'landmark' && (
         <BodyFields

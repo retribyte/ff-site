@@ -52,6 +52,8 @@ export interface NewBody {
     name: string | null;
     type: string;
     radiusKm?: number;
+    /** Stars: mass in Suns; null or left out = the type's usual. */
+    massSun?: number | null;
     orbit?: number;
     /** Belts: how wide the band is. */
     width?: number;
@@ -69,6 +71,7 @@ const bodyFields = (b: NewBody): Record<string, unknown> => ({
     type: b.type,
     // A star sends an orbit only as a companion (the primary has none)
     ...(b.kind === 'belt' ? { orbit: b.orbit, width: b.width } : b.kind === 'star' ? b.orbit && { orbit: b.orbit } : { radiusKm: b.radiusKm, orbit: b.orbit }),
+    ...(b.kind === 'star' && b.massSun != null && { massSun: b.massSun }),
     ...(b.kind === 'planet' && b.ordinal && { ordinal: b.ordinal }),
     ...(b.kind === 'station' && b.builtYear != null && { builtYear: b.builtYear, iteration: b.iteration ?? 1 }),
     ...(b.children && { children: b.children.map(bodyFields) }),
@@ -82,7 +85,7 @@ export interface TextPatch {
 }
 
 /** `color` null clears the body's own color, back to its type's. */
-export type BodyPatch = Partial<Pick<Body, 'type' | 'radiusKm' | 'orbit' | 'width' | 'ordinal' | 'builtYear' | 'iteration'>> & { color?: string | null };
+export type BodyPatch = Partial<Pick<Body, 'type' | 'radiusKm' | 'massSun' | 'orbit' | 'width' | 'ordinal' | 'builtYear' | 'iteration'>> & { color?: string | null };
 
 /** A body with a patch laid over it. */
 function patched(b: Body, patch: BodyPatch): Body {
