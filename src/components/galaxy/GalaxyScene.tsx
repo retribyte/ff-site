@@ -928,8 +928,7 @@ export default function GalaxyScene({ places, selectedId, onSelect, view, layers
     }, []);
 
     // View lock: top-down is a straight-down camera that never turns or tilts. A drag (mouse
-    // or one finger) slides the map along the plane, as on any web map (the user's ruling,
-    // 2026-11-30, reversing the 2026-11-16 one); zooming goes to the pointer.
+    // or one finger) slides the map along the plane, as on any web map; zooming goes to the pointer.
     useEffect(() => {
         const t = three.current;
         if (!t) return;
@@ -943,7 +942,7 @@ export default function GalaxyScene({ places, selectedId, onSelect, view, layers
         controls.enablePan = true;
         controls.mouseButtons.LEFT = top ? THREE.MOUSE.PAN : THREE.MOUSE.ROTATE;
         controls.touches.ONE = top ? THREE.TOUCH.PAN : THREE.TOUCH.ROTATE;
-        controls.touches.TWO = top ? THREE.TOUCH.DOLLY_PAN : THREE.TOUCH.DOLLY_ROTATE;
+        controls.touches.TWO = THREE.TOUCH.DOLLY_PAN;
         // Top-down is drawn flat (no perspective): a very long lens from very far away.
         camera.fov = top ? FLAT_FOV : 48;
         camera.updateProjectionMatrix();

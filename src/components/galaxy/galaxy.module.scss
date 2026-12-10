@@ -597,8 +597,9 @@
     line-height: 1;
     cursor: pointer;
 
+    // Red on hover, as the site's delete controls are (`DeleteControl`)
     &:hover {
-        color: var(--text);
+        color: var(--ff1);
     }
 }
 

@@ -257,6 +257,43 @@ export const isStarry = (b: Body) => b.kind === 'star' || (b.kind === 'barycente
 export const isSlot = (b: Body) => b.kind === 'planet' || (b.kind === 'barycenter' && b.type === 'planets');
 /** The pair a barycenter is the center of: its stars (or inner pairs of stars), or its planets. */
 export const componentsOf = (bodies: Body[], b: Body) => (b.kind !== 'barycenter' ? [] : bodies.filter((k) => k.parentId === b.id && (b.type === 'stars' ? isStarry(k) : k.kind === 'planet')));
+/**
+ * What goes round `parentId` (null: the system's top level), in the order the body list shows it:
+ * a barycenter's own pair first (A before B), then the rest outward by orbit. A pair's stars
+ * may have wider orbits round their barycenter than a planet circling both, and must still lead;
+ * a companion star going round a single star is not a pair and keeps its place by orbit.
+ */
+export function childrenInOrder(bodies: Body[], parentId: number | null): Body[] {
+    const parent = parentId == null ? undefined : bodies.find((b) => b.id === parentId);
+    const pair = new Set(parent ? componentsOf(bodies, parent).map((k) => k.id) : []);
+    return bodies
+        .filter((b) => b.parentId === parentId)
+        .sort((a, b) => +!pair.has(a.id) - +!pair.has(b.id) || (pair.has(a.id) ? (a.letter ?? '').localeCompare(b.letter ?? '') : 0) || a.orbit - b.orbit);
+}
+/**
+ * The pair zone: the two of a pair orbit inside everything else round their barycenter, and
+ * everything else outside both. For a body round `parent` (or about to be), the orbits it may take
+ * there, [min, max] in the orbit's unit; [0, Infinity] when no pair limits it. One of the pair stays
+ * inside the first other body (a belt's inner edge), less its own reach if it is an inner pair;
+ * anything else stays outside the farther of the pair (an inner pair reaching its orbit plus its
+ * own farther one's), a belt by its inner edge. Kept 1% clear, so a slider end is never refused.
+ */
+export function pairZoneLimits(bodies: Body[], self: { id?: number; kind: BodyKind; type: string; width?: number | null }, parent: Body | undefined): [number, number] {
+    if (parent?.kind !== 'barycenter') return [0, Infinity];
+    const isMember = (k: { kind: BodyKind; type: string }) => (parent.type === 'stars' ? isStarry(k as Body) : k.kind === 'planet');
+    const reach = (m: Body): number => m.orbit + (m.kind === 'barycenter' ? Math.max(0, ...componentsOf(bodies, m).map(reach)) : 0);
+    const kids = bodies.filter((k) => k.parentId === parent.id && k.id !== self.id);
+    const inner = (o: Body) => o.orbit - (o.kind === 'belt' ? (o.width ?? 0) / 2 : 0);
+    if (isMember(self)) {
+        const others = kids.filter((k) => !isMember(k));
+        if (!others.length) return [0, Infinity];
+        const own = self.id !== undefined && self.kind === 'barycenter' ? Math.max(0, ...componentsOf(bodies, self as Body).map(reach)) : 0;
+        return [0, Math.min(...others.map(inner)) * 0.99 - own];
+    }
+    const members = kids.filter(isMember);
+    if (!members.length) return [0, Infinity];
+    return [Math.max(...members.map(reach)) * 1.01 + (self.kind === 'belt' ? (self.width ?? 0) / 2 : 0), Infinity];
+}
 /** Suns for a star or a pair of stars, Earths for anything else (a pair of planets: both). */
 export function massOf(bodies: Body[], b: Body): number {
     if (b.kind === 'star') return starMass(b.type, b.massSun);
@@ -819,9 +856,8 @@ export function hasDisk(bodies: Body[], b: Body): boolean {
  * The star a black hole feeds on, if any: the nearest shining one. Its pair partner (inside a
  * pair of pairs, the nearest star of the other pair), else the nearest star going round it, else
  * the star it goes round. Only the nearest feeds: in a real system only a star close enough to
- * spill gas does, and the others just orbit. The disk's outer edge takes this star's color (the
- * user's ruling, 2026-12-09, replacing "every disk looks the same") and the diagram draws the
- * stream of gas from it.
+ * spill gas does, and the others just orbit. The disk's outer edge takes this star's color 
+ * and the diagram draws the stream of gas from it.
  */
 export function feederOf(bodies: Body[], b: Body): Body | undefined {
     if (b.kind !== 'star' || b.type !== 'black_hole') return undefined;

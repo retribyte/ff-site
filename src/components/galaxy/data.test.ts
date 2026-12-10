@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { designate, feederOf, hasDisk, hostOf, starDrawPx, isMainSequence, lumOf, mainSequenceType, massOf, letters, MOON_ORBIT_REFS, ORBIT_REFS, roman, SIZE_REFS, vary, type Body, type BodyKind, type Ref } from './data';
+import { childrenInOrder, designate, pairZoneLimits, feederOf, hasDisk, hostOf, starDrawPx, isMainSequence, lumOf, mainSequenceType, massOf, letters, MOON_ORBIT_REFS, ORBIT_REFS, roman, SIZE_REFS, vary, type Body, type BodyKind, type Ref } from './data';
 
 let nextId = 1;
 function body(kind: BodyKind, parentId: number | null, orbit: number, extra: Partial<Body> = {}): Body {
@@ -235,6 +235,45 @@ describe('accretion disks', () => {
         // Another black hole feeds nothing
         const twin = body('star', pair.id, 0.2, { type: 'black_hole' });
         expect(hasDisk([pair, hole, twin], hole)).toBe(false);
+    });
+
+    it('lists a pair before what circles it, but a companion star by its orbit', () => {
+        const pair = body('barycenter', null, 0, { type: 'stars' });
+        const b = body('star', pair.id, 23, { type: 'blue_giant', letter: 'B' });
+        const a = body('star', pair.id, 0.2, { type: 'black_hole', letter: 'A' });
+        const planet = body('planet', pair.id, 4.4, { type: 'gas' });
+        expect(childrenInOrder([pair, planet, b, a], pair.id)).toEqual([a, b, planet]);
+        const sun = body('star', null, 0, { type: 'sunlike' });
+        const inner = body('planet', sun.id, 1, { type: 'rocky' });
+        const companion = body('star', sun.id, 40, { type: 'red_dwarf' });
+        const outer = body('planet', sun.id, 50, { type: 'ice' });
+        expect(childrenInOrder([sun, outer, companion, inner], sun.id)).toEqual([inner, companion, outer]);
+        expect(childrenInOrder([sun, outer, companion, inner], null)).toEqual([sun]);
+    });
+
+    it('keeps a pair inside what circles it, and that outside the pair', () => {
+        const pair = body('barycenter', null, 0, { type: 'stars' });
+        const a = body('star', pair.id, 0.01, { type: 'black_hole' });
+        const b = body('star', pair.id, 0.2, { type: 'blue_giant' });
+        const planet = body('planet', pair.id, 4.39, { type: 'gas' });
+        const all = [pair, a, b, planet];
+        // One of the pair stays inside the first planet
+        expect(pairZoneLimits(all, b, pair)[0]).toBe(0);
+        expect(pairZoneLimits(all, b, pair)[1]).toBeCloseTo(4.39 * 0.99);
+        // The planet stays outside the farther star
+        expect(pairZoneLimits(all, planet, pair)[0]).toBeCloseTo(0.2 * 1.01);
+        // A new belt: its band's inner edge (the width is added by the caller, `BodyFields`), here with a width given
+        expect(pairZoneLimits(all, { kind: 'belt', type: 'rocky', width: 1 }, pair)[0]).toBeCloseTo(0.2 * 1.01 + 0.5);
+        // An inner pair reaches its orbit plus its own farther star's
+        const inner = body('barycenter', pair.id, 1, { type: 'stars' });
+        const c = body('star', inner.id, 0.5, { type: 'orange' });
+        const d = body('star', inner.id, 0.3, { type: 'red_dwarf' });
+        const withInner = [pair, a, inner, c, d, planet];
+        expect(pairZoneLimits(withInner, planet, pair)[0]).toBeCloseTo(1.5 * 1.01);
+        expect(pairZoneLimits(withInner, inner, pair)[1]).toBeCloseTo(4.39 * 0.99 - 0.5);
+        // Nothing limits a body round a single star
+        const sun = body('star', null, 0, { type: 'sunlike' });
+        expect(pairZoneLimits([sun, planet], planet, sun)).toEqual([0, Infinity]);
     });
 
     it('feeds a black hole from its nearest star only', () => {

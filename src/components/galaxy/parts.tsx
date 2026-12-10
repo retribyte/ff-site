@@ -4,6 +4,7 @@
 // raw numbers" inputs, the detail blocks for a selection, and the add wizard.
 
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import DeleteControl from '@/components/DeleteControl';
 import Link from 'next/link';
 import RichText from '@/components/RichText';
 import WikiLink from '@/components/WikiLink';
@@ -11,7 +12,7 @@ import { decodeEntities } from '@/lib/html';
 import { seasonOrder } from '@/lib/seasons';
 import { isValidSlug, slugify } from '@/lib/slug';
 import {
-    BELT_TYPES, BELT_WIDTH_RANGE, MOON_ORBIT_RANGE, PAIR_PLANET_RANGE, PAIR_PLANET_REFS, PAIR_STAR_RANGE, PAIR_STAR_REFS, BELT_WIDTH_REFS, COMPOSITIONS, LANDMARK_CATEGORIES, MOON_ORBIT_REFS, ORBIT_RANGE, ORBIT_REFS, REGIONS, RING_WIDTH_RANGE, RING_WIDTH_REFS, SIZE_RANGE, SIZE_REFS, STAR_TYPES, ZONES,
+    childrenInOrder, pairZoneLimits, BELT_TYPES, BELT_WIDTH_RANGE, MOON_ORBIT_RANGE, PAIR_PLANET_RANGE, PAIR_PLANET_REFS, PAIR_STAR_RANGE, PAIR_STAR_REFS, BELT_WIDTH_REFS, COMPOSITIONS, LANDMARK_CATEGORIES, MOON_ORBIT_REFS, ORBIT_RANGE, ORBIT_REFS, REGIONS, RING_WIDTH_RANGE, RING_WIDTH_REFS, SIZE_RANGE, SIZE_REFS, STAR_TYPES, ZONES,
     beltDraft, beltWidthMax, bodyColor, landColor, describeSize, fmtNum, fromT, fullAddress, gravityG, habAU, lifted, planetNumber, randomPointIn, regionAt, regionLabel, letters, ringRange, roman, satelliteRange, stationMark, wouldBe, wouldPair, hostOf, isSlot, isStarry, massOf, massEarths, orbitAU, isMainSequence, mainSequenceType, starHost, starMass, starMassBounds, starDrawPx, primaryOf, unitOf, sectorOf, toT, vary, yearDays, zoneOf, placeTitle,
 } from './data';
 import type { Body, BodyKind, Draft, Host, Place, Ref, RegionKey, Vec3 } from './data';
@@ -243,24 +244,40 @@ function StationBuilt({ draft, onChange, prefix }: { draft: BodyDraft; onChange:
     );
 }
 
-/** How far a star or pair is from what it orbits, AU. */
-function StarDistance({ draft, onChange, primary }: { draft: BodyDraft; onChange: (patch: Partial<BodyDraft>) => void; primary: Body }) {
+/** A slider's range (or typed bounds) cut to the pair zone's limits (`pairZoneLimits`), never empty. */
+const within = (range: [number, number], limit: [number, number]): [number, number] => {
+    const lo = Math.max(range[0], limit[0]);
+    return [lo, Math.max(lo * 1.001, Math.min(range[1], limit[1]))];
+};
+const clampTo = (v: number, [lo, hi]: [number, number]) => Math.min(hi, Math.max(lo, v));
+
+/** How far a star or pair is from what it orbits, AU; one of a pair stays inside what circles both (`limit`). */
+function StarDistance({ draft, onChange, primary, limit }: { draft: BodyDraft; onChange: (patch: Partial<BodyDraft>) => void; primary: Body; limit: [number, number] }) {
     const pair = primary.kind === 'barycenter';
+    const range = within(pair ? PAIR_STAR_RANGE : ORBIT_RANGE, limit);
+    const orbit = clampTo(draft.orbit, range);
     return (
         <ScaleInput
             label={pair ? "Distance from the pair's center" : `Distance from ${primary.name}`}
-            value={draft.orbit}
+            value={orbit}
             onChange={(v) => onChange({ orbit: v })}
             refs={pair ? PAIR_STAR_REFS : ORBIT_REFS}
-            range={pair ? PAIR_STAR_RANGE : ORBIT_RANGE}
+            range={range}
             unit='AU'
-            bounds={[0.001, 1e5]}
-            readout={`${fmtNum(draft.orbit)} AU`}
+            bounds={within([0.001, 1e5], limit)}
+            readout={`${fmtNum(orbit)} AU`}
         />
     );
 }
 
-export function BodyFields({ kind, draft, onChange, starType, system, selfId, planet, primary }: { kind: BodyKind; draft: BodyDraft; onChange: (patch: Partial<BodyDraft>) => void; /** What lights its orbit: a star's type, or a star or pair as a Host. */ starType: string | Host; /** Planets: the system it is in, and its own id once it exists. */ system?: Place; selfId?: number; /** Moons and stations: the planet it orbits. */ planet?: Body; /** What it orbits (none for the system's primary). */ primary?: Body }) {
+export function BodyFields({ kind, draft, onChange, starType, system, selfId, planet, primary }: { kind: BodyKind; draft: BodyDraft; onChange: (patch: Partial<BodyDraft>) => void; /** What lights its orbit: a star's type, or a star or pair as a Host. */ starType: string | Host; /** The system it is in (planets: for their number; all: for the pair zone), and its own id once it exists. */ system?: Place; selfId?: number; /** Moons and stations: the planet it orbits. */ planet?: Body; /** What it orbits (none for the system's primary). */ primary?: Body }) {
+    // Round a barycenter: one of the pair stays inside what circles both, anything else outside the pair (`pairZoneLimits`; a belt's own width is added below)
+    const zone: [number, number] = system ? pairZoneLimits(system.bodies, { id: selfId, kind, type: draft.type }, primary ?? planet) : [0, Infinity];
+    // An orbit outside the zone (a default, or one saved before the rule) is moved into it, so what Save sends is what the slider shows
+    const zoneOrbit = clampTo(draft.orbit, [zone[0] + (kind === 'belt' ? (draft.width ?? 0) / 2 : 0), zone[1]]);
+    useEffect(() => {
+        if (zoneOrbit !== draft.orbit) onChange({ orbit: zoneOrbit });
+    }, [zoneOrbit, draft.orbit, onChange]);
     if (kind === 'star') {
         return (
             <>
@@ -285,25 +302,27 @@ export function BodyFields({ kind, draft, onChange, starType, system, selfId, pl
                     </div>
                 </div>
                 {/* A companion, or one of a pair: the primary itself has no orbit */}
-                {primary && <StarDistance draft={draft} onChange={onChange} primary={primary} />}
+                {primary && <StarDistance draft={draft} onChange={onChange} primary={primary} limit={zone} />}
             </>
         );
     }
     if (kind === 'barycenter') {
         if (!primary) return null;
-        if (draft.type === 'stars') return <StarDistance draft={draft} onChange={onChange} primary={primary} />;
+        if (draft.type === 'stars') return <StarDistance draft={draft} onChange={onChange} primary={primary} limit={zone} />;
+        const range = within(ORBIT_RANGE, zone);
+        const orbit = clampTo(draft.orbit, range);
         return (
             <>
                 <ScaleInput
                     label='Distance from its star'
-                    value={draft.orbit}
+                    value={orbit}
                     onChange={(v) => onChange({ orbit: v })}
                     refs={ORBIT_REFS}
-                    range={ORBIT_RANGE}
+                    range={range}
                     starType={starType}
                     unit='AU'
-                    bounds={[0.001, 1e5]}
-                    readout={`${zoneOf(draft.orbit, starType).label}, ${fmtNum(draft.orbit)} AU, year of ${fmtNum(yearDays(draft.orbit, starType))} eqx`}
+                    bounds={within([0.001, 1e5], zone)}
+                    readout={`${zoneOf(orbit, starType).label}, ${fmtNum(orbit)} AU, year of ${fmtNum(yearDays(orbit, starType))} eqx`}
                 />
                 <PlanetNumber draft={draft} onChange={onChange} system={system} selfId={selfId} host={primary} />
             </>
@@ -313,9 +332,10 @@ export function BodyFields({ kind, draft, onChange, starType, system, selfId, pl
         // Round a star (or pair of stars) a belt is measured in AU; round anything else it is a ring, in km, clear of the surface
         const ring = primary && !isStarry(primary) ? primary : null;
         const unit = ring ? 'km' : 'AU';
-        const range: [number, number] = ring ? ringRange(ring) : ORBIT_RANGE;
+        // Round a pair, the band's inner edge stays outside the pair too, as a planet's surface does round a planet
+        const range: [number, number] = within(ring ? ringRange(ring) : ORBIT_RANGE, zone);
         const orbit = Math.max(draft.orbit, range[0]);
-        const widest = (at: number) => beltWidthMax(at, ring ? ring.radiusKm : 0);
+        const widest = (at: number) => Math.min(beltWidthMax(at, ring ? ring.radiusKm : 0), zone[0] > 0 ? 2 * (at - zone[0]) * 0.98 : Infinity);
         const width = Math.min(draft.width ?? 1, widest(orbit));
         return (
             <>
@@ -337,7 +357,7 @@ export function BodyFields({ kind, draft, onChange, starType, system, selfId, pl
                     range={range}
                     starType={ring ? undefined : starType}
                     unit={unit}
-                    bounds={ring ? [range[0], 1e9] : [0.001, 1e5]}
+                    bounds={within(ring ? [range[0], 1e9] : [0.001, 1e5], zone)}
                     readout={ring ? `${fmtNum(orbit)} km, ${fmtNum(orbit / ring.radiusKm)} radii out` : `${zoneOf(orbit, starType).label}, ${fmtNum(orbit)} AU`}
                 />
                 <ScaleInput
@@ -357,16 +377,18 @@ export function BodyFields({ kind, draft, onChange, starType, system, selfId, pl
     // from the pair's center, like a moon, over the same range the pair was made with (it has no planet to clear)
     const orbitsStar = (kind === 'planet' && (!primary || isStarry(primary))) || (kind === 'station' && !!primary && isStarry(primary));
     const pairPlanet = kind === 'planet' && !orbitsStar;
-    const zone = zoneOf(draft.orbit, starType);
     // A moon cannot orbit inside its planet's Roche limit, nor a station inside the planet
-    const satRange = pairPlanet ? PAIR_PLANET_RANGE : satelliteRange(kind, planet, draft.type);
+    const satRange = within(pairPlanet ? PAIR_PLANET_RANGE : satelliteRange(kind, planet, draft.type), zone);
+    const starRange = within(ORBIT_RANGE, zone);
+    const starOrbit = clampTo(draft.orbit, starRange);
+    const temp = zoneOf(starOrbit, starType);
     const satRefs = pairPlanet
         ? PAIR_PLANET_REFS
         : [
               ...(planet && kind === 'moon' ? [{ key: 'roche', label: 'Roche limit', value: satRange[0], minor: true }] : []),
               ...MOON_ORBIT_REFS.filter((r) => r.value > satRange[0] * 1.15 && r.value <= satRange[1]),
           ];
-    const satOrbit = Math.max(draft.orbit, satRange[0]);
+    const satOrbit = clampTo(draft.orbit, satRange);
     return (
         <>
             {kind !== 'station' && (
@@ -395,14 +417,14 @@ export function BodyFields({ kind, draft, onChange, starType, system, selfId, pl
             {orbitsStar ? (
                 <ScaleInput
                     label='Distance from its star'
-                    value={draft.orbit}
+                    value={starOrbit}
                     onChange={(v) => onChange({ orbit: v })}
                     refs={ORBIT_REFS}
-                    range={ORBIT_RANGE}
+                    range={starRange}
                     starType={starType}
                     unit='AU'
-                    bounds={[0.001, 1e5]}
-                    readout={`${zone.label}, ${fmtNum(draft.orbit)} AU, year of ${fmtNum(yearDays(draft.orbit, starType))} eqx`}
+                    bounds={within([0.001, 1e5], zone)}
+                    readout={`${temp.label}, ${fmtNum(starOrbit)} AU, year of ${fmtNum(yearDays(starOrbit, starType))} eqx`}
                 />
             ) : (
                 <ScaleInput
@@ -412,7 +434,7 @@ export function BodyFields({ kind, draft, onChange, starType, system, selfId, pl
                     refs={satRefs}
                     range={satRange}
                     unit='km'
-                    bounds={[satRange[0], 1e9]}
+                    bounds={within([satRange[0], 1e9], zone)}
                     readout={`${fmtNum(satOrbit)} km`}
                 />
             )}
@@ -855,7 +877,7 @@ export function LandmarkIcon({ category, size = 16 }: { category?: string; size?
 }
 
 export function BodyTree({ place, selBodyId, onPick, onOpen }: { place: Place; selBodyId: number | null; onPick: (bodyId: number) => void; onOpen?: (bodyId: number) => void }) {
-    const kids = (parentId: number | null) => place.bodies.filter((b) => b.parentId === parentId).sort((a, b) => a.orbit - b.orbit);
+    const kids = (parentId: number | null) => childrenInOrder(place.bodies, parentId);
     const row = (b: Body, depth: number): React.ReactNode => (
         <li key={b.id}>
             <button type='button' className={cx(styles.treeRow, selBodyId === b.id && styles.treeRowOn)} style={{ paddingLeft: 8 + depth * 16 }} onClick={() => onPick(b.id)} onDoubleClick={() => onOpen?.(b.id)}>
@@ -1018,17 +1040,9 @@ export function BodyFacts({ place, body }: { place: Place; body: Body }) {
 export const pairOf = (place: Place, b: Body) =>
     place.bodies.filter((k) => k.parentId === b.id && (b.type === 'stars' ? isStarry(k) : k.kind === 'planet')).map((k) => k.name).join(' and ') || 'none yet';
 
-/** Asks once more before deleting. */
+/** Asks once more before deleting: the site's shared control (`DeleteControl`), so it looks and works as deleting does everywhere else (red confirm, shift-click skips the question). */
 export function DeleteButton({ onDelete }: { onDelete: () => void }) {
-    const [armed, setArmed] = useState(false);
-    return armed ? (
-        <>
-            <button type='button' className={styles.btn} onClick={() => (setArmed(false), onDelete())}>Yes, delete</button>
-            <button type='button' className={styles.btnQuiet} onClick={() => setArmed(false)}>Keep</button>
-        </>
-    ) : (
-        <button type='button' className={styles.btnQuiet} onClick={() => setArmed(true)}>Delete</button>
-    );
+    return <DeleteControl onConfirm={onDelete} prompt='delete it?' confirmLabel='Yes, delete' cancelLabel='Keep' />;
 }
 
 /** Everything about the current selection on the galaxy level. */
@@ -1561,7 +1575,7 @@ export function CreateFlow({ store, onDone, slot, at: spot, kind: asked }: { sto
             draft={draft}
             onChange={(p) => setDraft({ ...draft, ...p })}
             starType={kind === 'belt' ? (parentPrimary ? (hostOf(parentPrimary.p.bodies, parentPrimary.b) ?? 'sunlike') : 'sunlike') : hostLight}
-            system={parentSystem ?? undefined}
+            system={parentSystem ?? parentPrimary?.p ?? parentPlanet?.p ?? parentHost?.p ?? undefined}
             planet={satRoundStar ? undefined : parentPlanet?.b}
             primary={kind === 'belt' ? parentPrimary?.b : kind === 'companion' ? parentHost?.b : kind === 'planet' ? planetHost : kind === 'station' ? parentPlanet?.b : undefined}
         />
@@ -1624,9 +1638,17 @@ export function PairFlow({ store, onDone }: { store: Store; onDone: () => void }
     const theirs = stars ? (STAR_TYPES[type]?.mass ?? 1) : massEarths({ ...body, type, radiusKm });
     const unit = stars ? 'AU' : 'km';
     const named = wouldPair(place, body, { kind: body.kind, name: name.trim() || null, type, radiusKm: stars ? undefined : radiusKm });
+    const share = theirs / Math.max(mine + theirs, 1e-9);
+    // What will circle both (its planets, belts and stations; a planet's moons, rings and stations) must stay outside the two
+    // (the pair zone, `pairZoneLimits`): the farther of them, at the lighter one's share of the distance, stays inside the first
+    const moving = both ? place.bodies.filter((k) => k.parentId === body.id && (stars ? ['planet', 'belt', 'station'] : ['moon', 'belt', 'station']).includes(k.kind)) : [];
+    const firstOut = Math.min(...moving.map((k) => k.orbit - (k.kind === 'belt' ? (k.width ?? 0) / 2 : 0)));
+    const apartLimit: [number, number] = [0, moving.length ? (firstOut * 0.99) / Math.max(share, 1 - share) : Infinity];
+    const apartRange = within(stars ? PAIR_STAR_RANGE : PAIR_PLANET_RANGE, apartLimit);
+    const apartShown = clampTo(apart, apartRange);
     const save = async () => {
         setSaving(true);
-        const share = theirs / Math.max(mine + theirs, 1e-9);
+        const apart = apartShown;
         const companion = { kind: body.kind.toUpperCase(), name: name.trim() || null, type, orbit: apart * (1 - share), ...(stars ? {} : { radiusKm }) };
         const ok = await store.pairBody(place.id, body.id, { orbit: apart * share, companion, circumbinary: both });
         setSaving(false);
@@ -1659,13 +1681,13 @@ export function PairFlow({ store, onDone }: { store: Store; onDone: () => void }
             {!stars && <ScaleInput label='Size' sizes value={radiusKm} onChange={setRadiusKm} refs={SIZE_REFS.slice(1)} range={SIZE_RANGE} readout={`${describeSize(radiusKm)}, ${fmtNum(radiusKm)} km`} unit='km' bounds={[1, 1e7]} />}
             <ScaleInput
                 label='How far apart they are'
-                value={apart}
+                value={apartShown}
                 onChange={setApart}
                 refs={stars ? PAIR_STAR_REFS : PAIR_PLANET_REFS}
-                range={stars ? PAIR_STAR_RANGE : PAIR_PLANET_RANGE}
+                range={apartRange}
                 unit={unit}
-                bounds={stars ? [0.001, 1e5] : [100, 1e9]}
-                readout={`${fmtNum(apart)} ${unit}`}
+                bounds={within(stars ? [0.001, 1e5] : [100, 1e9], apartLimit)}
+                readout={`${fmtNum(apartShown)} ${unit}`}
             />
             <label className={styles.check}>
                 <input type='checkbox' checked={both} onChange={(e) => setBoth(e.target.checked)} />

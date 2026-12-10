@@ -38,7 +38,7 @@ const PLANET_FILL = 0.85;
 const GAP_REACH = 11;
 /** Room a belt round the star takes on each side; its band is drawn no wider than twice this. */
 const BELT_REACH = 14;
-/** The lanes of dots a belt is drawn as: where across the band and how far apart the dots. They hold still (the user's ruling, 2026-11-16): only planets, moons and stations travel. */
+/** The lanes of dots a belt is drawn as: where across the band and how far apart the dots. They hold still: only planets, moons and stations travel. */
 const BELT_LANES = [
     { at: -0.3, gap: 9 },
     { at: 0, gap: 13 },
@@ -225,7 +225,7 @@ function SystemDiagram({ place, selBodyId, onSelect, onEdit, onAdd, onBack, onFi
         let last = performance.now();
         let raf = requestAnimationFrame(function step(now) {
             raf = requestAnimationFrame(step);
-            // Every move paints the diagram again, so the bodies step a few times a second, not at the screen's rate (the user's ruling, 2026-11-16: the orbits need no high frame rate)
+            // Every move paints the diagram again, so the bodies step a few times a second, not at the screen's rate
             if (now - last < 1000 / ORBIT_FPS) return;
             if (now - zoomedAt.current < ZOOM_REST_MS) {
                 last = now;
@@ -904,7 +904,7 @@ function Telemetry({ place, body }: { place: Place; body: Body }) {
 export default function SystemView({ store, place, onAdd }: { store: Store; place: Place; onAdd: (slot?: PlanetSlot, kind?: CreateKind) => void }) {
     const editing = store.editing;
     // Phones: the panels are one sheet over the foot of the diagram. It starts open when the drawing clears it and folded
-    // down to its crumbs when the drawing would be hidden behind it (the user's ruling, 2026-11-30); decided once per
+    // down to its crumbs when the drawing would be hidden behind it; decided once per
     // system, on the diagram's first report (`onFits`), and never again once the member has opened or folded it
     const [sheet, setSheet] = useState(false);
     const sheetDecided = useRef<number | null>(null);
@@ -962,7 +962,7 @@ export default function SystemView({ store, place, onAdd }: { store: Store; plac
 
     return (
         <div className={styles.sys}>
-            {/* Picking a body opens the phone's sheet on its details (the user's ruling, 2026-11-30); picking nothing leaves the sheet as it is */}
+            {/* Picking a body opens the phone's sheet on its details; picking nothing leaves the sheet as it is */}
             <SystemDiagram place={place} selBodyId={body?.id ?? null} onSelect={(id) => store.select(place.id, id) && id !== null && (setSheet(true), setFocusAsk((n) => n + 1))} onEdit={(id) => store.select(place.id, id) && (mine && store.startEdit(place.id, id), setSheet(true), setFocusAsk((n) => n + 1))} onAdd={mine ? addPlanet : undefined} onBack={store.closeSystem} onFits={onFits} moving={store.motion} onMoving={store.setMotion} />
             <aside ref={panelsRef} className={cx(styles.sysPanels, styles.fade, !sheet && styles.sysShut)}>
               <div className={cx('pixel-panel', styles.sysCard, styles.fade)}>

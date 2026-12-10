@@ -1,14 +1,3 @@
-// The disk round a black hole in the system diagram, for those `hasDisk` (data.ts) gives one:
-// worked out on the client, never stored. A disk fed by a star takes that star's color over its
-// whole disk and photon ring (`feederOf`, `diskTint.ts`; the user's ruling, 2026-12-09); one with no
-// star feeding it (a supermassive one alone) keeps the plain picture.
-//
-// The disk is a fixed picture, public/galaxy/accretion-disk.webp, painted by
-// scripts/paint-accretion-disk.mjs (the textbook disk of a black hole feeding on gas, after
-// NASA's simulated disk on Wikimedia Commons). Its middle is transparent: the shadow and the
-// thin photon ring are drawn here, so they stay crisp at any zoom. An <image>, not a filter,
-// so nothing is worked out again while the orbits move or the diagram zooms.
-
 import { useDiskImage } from './diskTint';
 import styles from './galaxy.module.scss';
 import { streamOutline } from './stream';
@@ -26,7 +15,8 @@ export function AccretionDisk({ x, y, reach, spin, tint }: { x: number; y: numbe
     return (
         <>
             <circle cx={x} cy={y} r={reach * SHADOW} fill='#000' className={styles.diskShadow} />
-            <image {...spin} href={href} x={x - reach} y={y - reach} width={reach * 2} height={reach * 2} preserveAspectRatio='none' />
+            {/* Not drawn until its tint is made (`useDiskImage`), so it never shows the plain orange first */}
+            {href && <image {...spin} href={href} x={x - reach} y={y - reach} width={reach * 2} height={reach * 2} preserveAspectRatio='none' />}
             {/* The ring is the disk's own light bent round the hole, so it takes the disk's color (`--ring`; the stylesheet's default is the plain disk's orange) */}
             <circle cx={x} cy={y} r={reach * PHOTON_RING} fill='none' strokeWidth={Math.max(1, reach * 0.012)} className={styles.photonRing} style={tint ? ({ '--ring': tint } as React.CSSProperties) : undefined} />
         </>

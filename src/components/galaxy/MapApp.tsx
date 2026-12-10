@@ -5,7 +5,8 @@
 
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
-import { OCTS, REGIONS, starOf } from './data';
+import { bodyColor, feederOf, hasDisk, OCTS, REGIONS, starOf } from './data';
+import { prepareDiskTints } from './diskTint';
 import { regionHits, searchHits } from './search';
 import type { Hit } from './search';
 import type { Address, ApiPlace, RegionKey, Vec3 } from './data';
@@ -206,6 +207,13 @@ function HitIcon({ hit }: { hit: Hit }) {
 
 export default function MapApp({ places, start }: { places: ApiPlace[]; /** What the page's address says is open. */ start: Address }) {
     const store = useGalaxyStore(places, start);
+    // Every black hole's tinted disk is made in the background as soon as the places are in, so none waits when its system opens
+    useEffect(() => {
+        prepareDiskTints(store.places.flatMap((p) => p.bodies.flatMap((b) => {
+            const feeder = hasDisk(p.bodies, b) ? feederOf(p.bodies, b) : undefined;
+            return feeder ? [bodyColor(feeder)] : [];
+        })));
+    }, [store.places]);
     const [query, setQuery] = useState('');
     const [region, setRegion] = useState<RegionKey | null>(null);
     const [creating, setCreating] = useState<Creating | null>(null);
