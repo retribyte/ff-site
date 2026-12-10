@@ -93,7 +93,7 @@ an export.
 
 Shell out from ff-server to the existing Python with `--batch` and a temp
 meta file. This needs `story-docx-to-md.py` refactored so its file paths are
-arguments, and it needs `python3` on the NFSN host (unverified). It gets to
+arguments, and it needs `python3` on the production host (unverified). It gets to
 go-live faster but leaves two runtimes in production. I'd only do this as a
 stopgap.
 

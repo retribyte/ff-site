@@ -114,8 +114,7 @@ need a code change or a deploy. Order agreed with Trey:
 4. ~~**A script to push mod folders to the server.**~~ Written 2026-11-14:
    `scripts/portrait-push.sh` (all mods or the ones named; `--dry-run`; `--prune` to delete
    server folders this machine lacks). Tried against a local folder only: it has not been
-   run against the server. The server-side steps are in ff-server's `docs/deploy-nfsn.md`,
-   "Portrait creator sprites".
+   run against the server. The server-side steps are host setup, kept out of the repo.
 5. ~~**Member mod uploads.**~~ Done 2026-11-14 (Trey: a member gives the .pak; live as soon
    as it is uploaded). `/portraits/mods`, linked from the creator, and the same form on
    `/admin/portraits`. See "Step 5 as built" below.

@@ -23,28 +23,17 @@ The episode-import pipeline (Discord export → markdown → API JSON) lives in
 
 ## Production
 
-The live site is https://vortox.space, on NearlyFreeSpeech.NET (FreeBSD)
-behind Cloudflare. The setup is documented in ff-server's
-[`docs/deploy-nfsn.md`](../ff-server/docs/deploy-nfsn.md). Deploying an update,
-merging to `main` deploys automatically (GitHub Actions: lint, tests, typecheck
-and build, then `scripts/deploy-nfsn.sh`; see the runbook's "Deploying"). To
-deploy by hand, from a clean, committed, pushed checkout (needs the NFSN SSH
-key, `~/.ssh/booru` by default, or set `NFSN_KEY`):
-
-```bash
-scripts/deploy-nfsn.sh
-```
-
-It builds `HEAD` in a temporary worktree (your checkout and a running dev
-server are untouched), uploads the result, restarts the `ffsite` daemon and
-waits until the site answers.
+The live site is https://vortox.space, self-hosted behind Cloudflare. Merging to
+`main` deploys automatically (GitHub Actions: lint, tests, typecheck and build,
+then `scripts/deploy-local.sh` on the self-hosted runner); see ff-server's
+[`docs/deploying.md`](../ff-server/docs/deploying.md).
 
 How the production build differs from dev:
 
 - **Standalone server:** `next.config.ts` sets `output: 'standalone'`, giving
   one `server.js` plus only the dependencies it uses (~21 MB, no native
-  modules). Images are served unoptimized: the optimizer needs `sharp`, which
-  has no FreeBSD build.
+  modules). Images are served unoptimized: the optimizer needs `sharp`, a native
+  module.
 - **One domain for site and API:** the host's proxy sends `/api/` to ff-server
   and everything else here, so this app's own route handlers live under
   **`/site/`** (`/site/auth/*`, `/site/ff/*`), never `/api/`.
@@ -52,5 +41,4 @@ How the production build differs from dev:
   ff-server in production); browser code uses `NEXT_PUBLIC_API_URL`, which
   the deploy builds as `/api`. Both default to `http://localhost:3000/api`.
 - **`CANONICAL_HOST`** (set in production): `src/proxy.ts` 308s requests that
-  arrive by any other name (NFSN's `*.nfshost.com`, `www.`) to it, so
-  nothing skips Cloudflare.
+  arrive by `www.` to it.

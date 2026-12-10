@@ -90,8 +90,7 @@ committed).
 ## Getting a bundle onto the server
 
 `scripts/portrait-push.sh` copies mod folders to the directory ff-server reads
-(`--dry-run` shows what would change). ff-server's `docs/deploy-nfsn.md`, "Portrait creator
-sprites", has the server side.
+(`--dry-run` shows what would change).
 
 ## The browser has the same extractor
 
