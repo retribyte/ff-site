@@ -1,6 +1,6 @@
 """Shared by discord-json-to-api.py and md-to-api.py: resolves which persona
 (if any) is active for a character at a given point in an episode, per
-meta["personaTimeline"] -- see PLAN-persona-timeline.md and README.md.
+meta["personaTimeline"] -- see README.md.
 
 personaTimeline is keyed by character (not player), separate from `cast`:
 `cast` tracks which character a player voices, at episode granularity (every

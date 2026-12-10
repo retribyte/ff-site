@@ -26,16 +26,14 @@ const nextConfig: NextConfig = {
     // build while dev is up otherwise clobbers dev manifests and the browser
     // reload-loops on stale chunk references.
     distDir: process.env.NODE_ENV === 'production' ? '.next-build' : '.next',
-    // A self-contained server.js + only the dependencies it needs, for the
-    // NFSN daemon (ff-site/scripts/deploy-nfsn.sh)
+    // A self-contained server.js + only the dependencies it needs (scripts/deploy-local.sh)
     output: 'standalone',
     // There are lockfiles above this repo (the workspace), which Next would
     // otherwise take as the root and nest the standalone output under
     outputFileTracingRoot: process.cwd(),
-    // Serve images as-is: the optimizer needs sharp, a native module with no
-    // FreeBSD build (production is NFSN), and resizing would cost CPU there.
+    // Serve images as-is: they're pixel art, which resizing would blur
     images: { unoptimized: true },
-    // ...so leave sharp's Linux binaries out of the standalone bundle
+    // ...so the optimizer's sharp binaries stay out of the standalone bundle
     outputFileTracingExcludes: { '*': ['node_modules/sharp/**', 'node_modules/@img/**'] },
     async redirects() {
         // Legacy URLs: /ff2/<episode> → /archives/ff2/<episode>; the old

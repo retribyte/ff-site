@@ -1,27 +1,17 @@
 #!/usr/bin/env bash
-# Build the site at the committed HEAD and deploy it on THIS machine: the home
-# server, where the self-hosted GitHub Actions runner runs it (see
-# ff-server/docs/migrate-home-server.md). The NFSN equivalent is
-# scripts/deploy-nfsn.sh, kept for failover.
+# Build the site at the committed HEAD and deploy it on the production host, where
+# the self-hosted runner runs it (see ff-server/docs/deploying.md). Needs sudo for
+# exactly `systemctl restart ffsite`. The build runs in a temporary git worktree with
+# its own `npm ci`, so it never touches this checkout or a running dev server.
 #
-#   scripts/deploy-local.sh
-#
-# Run it as a member of group `ff` (the `runner` user). It needs sudo for exactly
-# `systemctl restart ffsite` (a sudoers drop-in).
-#
-# The build runs in a temporary git worktree with its own `npm ci`, so it never
-# touches this checkout's node_modules or a running dev server.
-#
-# On the host:
-#   /srv/ff/ff-site/app/    the standalone build (replaced every deploy)
-#   /srv/ff/ff-site/run.sh  the service's run script (host-only)
-# Env: FF_ROOT (default /srv/ff) overrides the base directory.
+# Env (set on the host, never in the repo): FF_ROOT, the deploy base directory;
+# FF_SITE_PORT, the port ffsite listens on.
 set -euo pipefail
 umask 027   # group ff (the service) reads what we write; nobody else does
 
-FF_ROOT="${FF_ROOT:-/srv/ff}"
+: "${FF_ROOT:?set FF_ROOT on the host}" "${FF_SITE_PORT:?set FF_SITE_PORT on the host}"
 DEST="$FF_ROOT/ff-site"
-PORT=41731
+PORT="$FF_SITE_PORT"
 
 cd "$(dirname "$0")/.."
 if [ -n "$(git status --porcelain)" ]; then
@@ -36,7 +26,7 @@ git worktree add --detach -q "$BUILD_DIR" HEAD
 echo "== build $REVISION"
 (
     cd "$BUILD_DIR"
-    # On a dev machine nvm picks the version from .nvmrc; the home server has
+    # On a dev machine nvm picks the version from .nvmrc; production has
     # Node 24 system-wide (what production runs) and no nvm
     if [ -z "${CI:-}" ] && [ -s "$HOME/.nvm/nvm.sh" ]; then
         # shellcheck disable=SC1091
@@ -58,8 +48,8 @@ rsync -rlpt --delete --chmod=D2750,F640 "$BUILD_DIR/.next-build/standalone/" "$D
 
 echo "== restart ffsite"
 sudo -n systemctl restart ffsite
-# Straight to loopback: no Cloudflare in the way, and no canonical-host redirect
-# (that only fires for *.nfshost.com and www. names). These render real pages.
+# Straight to loopback: no Cloudflare in the way, and no canonical-host redirect.
+# These render real pages.
 fail=0
 for path in / /characters; do
     code=000

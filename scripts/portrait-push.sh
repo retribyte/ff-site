@@ -13,13 +13,11 @@
 # Sprites are game and mod assets: they go to the server by this script only, never by git
 # and never inside a deployed folder (both deploys mirror their folder with --delete).
 #
-# The server is the home server (throne, since 2026-11-20; see
-# ff-server/docs/migrate-home-server.md) and the folder is /srv/ff/portrait-bundle, which
-# ff-server's .env there names (PORTRAIT_BUNDLE_DIR). The SSH user must be in group `ff`
-# (the API's group: it reads the folders and deletes one when an admin removes a mod).
+# The server folder is the one ff-server's .env names (PORTRAIT_BUNDLE_DIR). The SSH user
+# must be in the API's group: it reads the folders and deletes one when an admin removes a mod.
 #
-# Env: PORTRAIT_SSH (user@host, default trey@throne; keys come from ~/.ssh/config),
-# PORTRAIT_DEST (server folder). PORTRAIT_BUNDLE is the local bundle (default
+# Env: PORTRAIT_SSH (user@host; keys come from ~/.ssh/config) and PORTRAIT_DEST (server
+# folder), required unless PORTRAIT_PUSH_LOCAL is set. PORTRAIT_BUNDLE is the local bundle (default
 # .portrait-bundle here).
 # PORTRAIT_PUSH_LOCAL=<dir> copies into a local directory instead of the server (for a
 # trial run, or a server on this machine).
@@ -27,8 +25,8 @@ set -euo pipefail
 
 cd "$(dirname "$0")/.."
 SRC="${PORTRAIT_BUNDLE:-$PWD/.portrait-bundle}"
-SSH_TARGET="${PORTRAIT_SSH:-trey@throne}"
-DEST="${PORTRAIT_DEST:-/srv/ff/portrait-bundle}"
+SSH_TARGET="${PORTRAIT_SSH:-}"
+DEST="${PORTRAIT_DEST:-}"
 SSH_OPTS="-o ConnectTimeout=20 -o ServerAliveInterval=15 -o ServerAliveCountMax=4"
 LOCAL="${PORTRAIT_PUSH_LOCAL:-}"
 
@@ -39,7 +37,7 @@ for arg in "$@"; do
     case "$arg" in
         --dry-run) DRY=1 ;;
         --prune) PRUNE=1 ;;
-        -h | --help) sed -n '2,24p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+        -h | --help) sed -n '2,23p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
         -*) echo "unknown option: $arg" >&2; exit 2 ;;
         *) MODS+=("$arg") ;;
     esac
@@ -69,6 +67,7 @@ if [ -n "$LOCAL" ]; then
     RSYNC=(rsync)
     DEST="$LOCAL"
 else
+    [ -n "$SSH_TARGET" ] && [ -n "$DEST" ] || { echo "set PORTRAIT_SSH and PORTRAIT_DEST (or PORTRAIT_PUSH_LOCAL)" >&2; exit 2; }
     TARGET="$SSH_TARGET:$DEST"
     # shellcheck disable=SC2086
     remote() { ssh $SSH_OPTS "$SSH_TARGET" "$1" < /dev/null; }

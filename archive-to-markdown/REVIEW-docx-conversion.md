@@ -1,7 +1,6 @@
 # DOCX → story conversion: regression against the reviewed manuscripts
 
-Status: **Python converter fixed on branch `story-docx-import` (2026-11-03).
-It hasn't been ported to TypeScript yet** (see `../PLAN-story-import.md`).
+Status: **Python converter fixed on branch `story-docx-import` (2026-11-03).**
 
 ## Method
 
