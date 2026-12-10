@@ -253,36 +253,38 @@ export function childrenInOrder(bodies: Body[], parentId: number | null): Body[]
         .sort((a, b) => +!pair.has(a.id) - +!pair.has(b.id) || (pair.has(a.id) ? (a.letter ?? '').localeCompare(b.letter ?? '') : 0) || a.orbit - b.orbit);
 }
 /** Around a barycenter, its pair orbits inside everything else. Kept 1% clear so a slider end is never refused (ff-server: `checkPairZone`). */
-/** Anything circling only one star of a pair stays within this share of the distance between the stars. Must match ONE_STAR_SHARE in ff-server's galaxy.validation.ts. */
-export const ONE_STAR_SHARE = 1 / 3;
+/** Anything circling only one of a pair stays within this share of the distance between the two. Must match ONE_OF_PAIR_SHARE in ff-server's galaxy.validation.ts. */
+export const ONE_OF_PAIR_SHARE = 1 / 3;
 
 type ZoneSelf = { id?: number; kind: BodyKind; type: string; width?: number | null };
 
-/** Includes ff-server's `checkOneStarZone`, which is kept in step with it. */
+/** Includes ff-server's `checkOneOfPairZone`, which is kept in step with it. */
 export function pairZoneLimits(bodies: Body[], self: ZoneSelf, parent: Body | undefined): [number, number] {
     const [lo, hi] = aroundPair(bodies, self, parent);
-    const [lo2, hi2] = aroundOneStar(bodies, self, parent);
+    const [lo2, hi2] = aroundOneOfPair(bodies, self, parent);
     return [Math.max(lo, lo2), Math.min(hi, hi2)];
 }
 
-function aroundOneStar(bodies: Body[], self: ZoneSelf, parent: Body | undefined): [number, number] {
+const memberOf = (pair: Body) => (k: { kind: BodyKind; type: string }) => (pair.type === 'stars' ? isStarry(k as Body) : k.kind === 'planet');
+
+function aroundOneOfPair(bodies: Body[], self: ZoneSelf, parent: Body | undefined): [number, number] {
     if (!parent) return [0, Infinity];
-    const isStarMember = (k: Body, pair: Body) => k.parentId === pair.id && isStarry(k);
-    const pairOf = (k: Body) => bodies.find((b) => b.id === k.parentId && b.kind === 'barycenter' && b.type === 'stars');
-    const ownPairStar = parent.kind === 'barycenter' && parent.type === 'stars' && isStarry(self as Body);
-    const outerPair = isStarry(parent) && !ownPairStar ? pairOf(parent) : undefined;
-    if (outerPair) {
-        const apart = bodies.filter((k) => isStarMember(k, outerPair)).reduce((sum, m) => sum + m.orbit, 0);
-        return [0, apart * ONE_STAR_SHARE * 0.99 - (self.width ?? 0) / 2];
+    const membersOf = (pair: Body) => bodies.filter((k) => k.parentId === pair.id && memberOf(pair)(k));
+    const isPair = (b: Body | undefined): b is Body => b?.kind === 'barycenter';
+    const ownPairMember = isPair(parent) && memberOf(parent)(self);
+    const outerPair = bodies.find((b) => b.id === parent.parentId);
+    if (!ownPairMember && isPair(outerPair) && memberOf(outerPair)(parent)) {
+        const apart = membersOf(outerPair).reduce((sum, m) => sum + m.orbit, 0);
+        return [0, apart * ONE_OF_PAIR_SHARE * 0.99 - (self.width ?? 0) / 2];
     }
-    if (!ownPairStar || self.id === undefined) return [0, Infinity];
-    const members = bodies.filter((k) => isStarMember(k, parent));
+    if (!ownPairMember || self.id === undefined) return [0, Infinity];
+    const members = membersOf(parent);
     const partner = members.find((m) => m.id !== self.id);
     if (!partner) return [0, Infinity];
     const outer = (o: Body) => o.orbit + (o.kind === 'belt' ? (o.width ?? 0) / 2 : 0);
-    const circling = members.flatMap((m) => bodies.filter((k) => k.parentId === m.id && !(m.kind === 'barycenter' && isStarMember(k, m))));
+    const circling = members.flatMap((m) => bodies.filter((k) => k.parentId === m.id && !(isPair(m) && memberOf(m)(k))));
     if (!circling.length) return [0, Infinity];
-    return [Math.max(0, (Math.max(...circling.map(outer)) / ONE_STAR_SHARE) * 1.01 - partner.orbit), Infinity];
+    return [Math.max(0, (Math.max(...circling.map(outer)) / ONE_OF_PAIR_SHARE) * 1.01 - partner.orbit), Infinity];
 }
 
 function aroundPair(bodies: Body[], self: ZoneSelf, parent: Body | undefined): [number, number] {

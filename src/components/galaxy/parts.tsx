@@ -10,7 +10,7 @@ import { decodeEntities } from '@/lib/html';
 import { seasonOrder } from '@/lib/seasons';
 import { isValidSlug, slugify } from '@/lib/slug';
 import {
-    childrenInOrder, pairZoneLimits, BELT_TYPES, BELT_WIDTH_RANGE, MOON_ORBIT_RANGE, PAIR_PLANET_RANGE, PAIR_PLANET_REFS, PAIR_STAR_RANGE, PAIR_STAR_REFS, BELT_WIDTH_REFS, COMPOSITIONS, LANDMARK_CATEGORIES, MOON_ORBIT_REFS, ONE_STAR_SHARE, ORBIT_RANGE, ORBIT_REFS, REGIONS, RING_WIDTH_RANGE, RING_WIDTH_REFS, SIZE_RANGE, SIZE_REFS, STAR_TYPES, ZONES,
+    childrenInOrder, pairZoneLimits, BELT_TYPES, BELT_WIDTH_RANGE, MOON_ORBIT_RANGE, PAIR_PLANET_RANGE, PAIR_PLANET_REFS, PAIR_STAR_RANGE, PAIR_STAR_REFS, BELT_WIDTH_REFS, COMPOSITIONS, LANDMARK_CATEGORIES, MOON_ORBIT_REFS, ONE_OF_PAIR_SHARE, ORBIT_RANGE, ORBIT_REFS, REGIONS, RING_WIDTH_RANGE, RING_WIDTH_REFS, SIZE_RANGE, SIZE_REFS, STAR_TYPES, ZONES,
     beltDraft, beltWidthMax, bodyColor, landColor, describeSize, fmtNum, freeBand, fromT, fullAddress, gravityG, habAU, lifted, planetNumber, randomPointIn, regionAt, regionLabel, letters, ringRange, roman, satelliteRange, stationMark, wouldBe, wouldPair, hostOf, isSlot, isStarry, massOf, massEarths, orbitAU, isMainSequence, mainSequenceType, starHost, starMass, starMassBounds, starDrawPx, primaryOf, unitOf, sectorOf, toT, vary, yearDays, zoneOf, placeTitle,
 } from './data';
 import type { Body, BodyKind, Draft, Host, Place, Ref, RegionKey, Vec3 } from './data';
@@ -1564,9 +1564,9 @@ export function PairFlow({ store, onDone }: { store: Store; onDone: () => void }
     // Pair zone: the lighter one's orbit must stay inside the first body that will circle both
     const moving = both ? place.bodies.filter((k) => k.parentId === body.id && (stars ? ['planet', 'belt', 'station'] : ['moon', 'belt', 'station']).includes(k.kind)) : [];
     const firstOut = Math.min(...moving.map((k) => k.orbit - (k.kind === 'belt' ? (k.width ?? 0) / 2 : 0)));
-    // What stays with the star circles only it, so the stars must be far enough apart for it
-    const staying = stars && !both ? place.bodies.filter((k) => k.parentId === body.id).map((k) => k.orbit + (k.kind === 'belt' ? (k.width ?? 0) / 2 : 0)) : [];
-    const apartLimit: [number, number] = [staying.length ? (Math.max(...staying) / ONE_STAR_SHARE) * 1.01 : 0, moving.length ? (firstOut * 0.99) / Math.max(share, 1 - share) : Infinity];
+    // What stays with the body circles only it, so the pair must be far enough apart for it
+    const staying = both ? [] : place.bodies.filter((k) => k.parentId === body.id).map((k) => k.orbit + (k.kind === 'belt' ? (k.width ?? 0) / 2 : 0));
+    const apartLimit: [number, number] = [staying.length ? (Math.max(...staying) / ONE_OF_PAIR_SHARE) * 1.01 : 0, moving.length ? (firstOut * 0.99) / Math.max(share, 1 - share) : Infinity];
     const apartRange = within(stars ? PAIR_STAR_RANGE : PAIR_PLANET_RANGE, apartLimit);
     const apartShown = clampTo(apart, apartRange);
     const save = async () => {

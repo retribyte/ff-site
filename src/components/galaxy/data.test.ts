@@ -276,7 +276,7 @@ describe('accretion disks', () => {
         expect(pairZoneLimits([sun, planet], planet, sun)).toEqual([0, Infinity]);
     });
 
-    it("keeps what circles one star of a pair within a third of the stars' distance", () => {
+    it("keeps what circles one of a pair within a third of the pair's distance", () => {
         const pair = body('barycenter', null, 0, { type: 'stars' });
         const a = body('star', pair.id, 1, { type: 'blue_giant' });
         const b = body('star', pair.id, 8, { type: 'white' });
@@ -291,6 +291,14 @@ describe('accretion disks', () => {
         const inner = body('barycenter', pair.id, 1, { type: 'stars' });
         const withInner = [pair, inner, body('star', inner.id, 0.1), body('star', inner.id, 0.1), b];
         expect(pairZoneLimits(withInner, { kind: 'planet', type: 'rocky' }, inner)[1]).toBeCloseTo(3 * 0.99);
+        // Round one planet of a pair, in km
+        const planets = body('barycenter', null, 0, { type: 'planets' });
+        const p1 = body('planet', planets.id, 30000);
+        const p2 = body('planet', planets.id, 60000);
+        const moon = body('moon', p1.id, 20000);
+        const twins = [planets, p1, p2, moon];
+        expect(pairZoneLimits(twins, moon, p1)[1]).toBeCloseTo(30000 * 0.99);
+        expect(pairZoneLimits(twins, p2, planets)[0]).toBeCloseTo(60000 * 1.01 - 30000);
     });
 
     it('feeds a black hole from its nearest star only', () => {
