@@ -56,7 +56,7 @@ reply (`↪`), slash-command (`⌘`) and attachment (`📎`) marker lines, and
         "Brody": { "1": "Serpile", "5": "Bail" }  // character from episode N onward
     },
     "personaTimeline": {                 // optional; character name -> ordered spans.
-        "Vec": [                         // real ff4.json entries -- see PLAN-persona-timeline.md
+        "Vec": [                         // real ff4.json entries
             { "from_episode": 2, "persona": "Fungus" },   // starts at ep2's top, no anchor needed
             { "from_episode": 11, "persona": null }       // self-naming revert to canonical "Vec"
         ]

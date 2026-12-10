@@ -22,10 +22,10 @@ interface Envelope<T> {
     data?: T;
 }
 
-// The bulk "set it once" persona stamp (PLAN-alias.md §5) — pick a
+// The bulk "set it once" persona stamp — pick a
 // character, pick a persona (or "canonical" to clear), apply across every
 // message of that character in this episode/season. Owner-of-character or
-// admin (PLAN-alias.md §4/§8.2); shown to any logged-in user since the
+// admin; shown to any logged-in user since the
 // stamp is scoped by *character* ownership, not by anything the episode or
 // season page itself owns — the server is the real gate (a non-owner just
 // gets a 403 back, surfaced below). `characters` is the candidate list: the

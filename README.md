@@ -32,8 +32,8 @@ How the production build differs from dev:
 
 - **Standalone server:** `next.config.ts` sets `output: 'standalone'`, giving
   one `server.js` plus only the dependencies it uses (~21 MB, no native
-  modules). Images are served unoptimized: the optimizer needs `sharp`, a native
-  module.
+  modules). Images are served unoptimized: they're pixel art, which resizing would
+  blur.
 - **One domain for site and API:** the host's proxy sends `/api/` to ff-server
   and everything else here, so this app's own route handlers live under
   **`/site/`** (`/site/auth/*`, `/site/ff/*`), never `/api/`.
