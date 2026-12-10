@@ -28,7 +28,6 @@ Next.js lore archive and authoring UI for a sci-fi TTRPG campaign, consuming the
   purpose: usernames are fixed and there is no display name). The data model is ff-server's Prisma
   schema; `src/lib/types.ts` mirrors it.
 - `archive-to-markdown/` is the episode and story import pipeline; read its README first.
-- `task.md` is a stale prompt from the space-builder port.
 
 ## Architecture
 
