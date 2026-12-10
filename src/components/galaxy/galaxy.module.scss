@@ -1,5 +1,4 @@
-// The galaxy map. The map itself is always dark (it is space); the cards over it
-// follow the site theme through the usual tokens.
+// The map is always dark; the cards over it follow the site theme.
 
 .root {
     --void: #05080e;
@@ -44,7 +43,7 @@
     cursor: crosshair;
 }
 
-// No WebGL: the site's starfield around the still picture, which has the same stars painted in
+// No WebGL: the still picture has the same stars painted in
 .sceneStill::before {
     content: '';
     position: absolute;
@@ -53,7 +52,6 @@
     opacity: 0.25;
 }
 
-// The picture shown when the browser has no WebGL
 .still {
     position: absolute;
     top: 50%;
@@ -133,8 +131,6 @@
     transform: rotate(45deg) scale(0.8);
 }
 
-// A system shown as its featured body (`featuredBody`): the body's picture in place of the dot, centered (in the
-// dashed ring too, for a rough position)
 .marker i.markerBody {
     display: grid;
     place-items: center;
@@ -145,9 +141,7 @@
     }
 }
 
-// A resized dot's label scales about the dot's center (11px left of the span's left
-// edge, or right of its right edge when declutter() puts it on the left), so the gap
-// to the dot scales with it on either side
+// Labels scale about the dot's center so the gap scales too, on either side (declutter() may flip them)
 @mixin marker-scale($k) {
     i {
         transform: scale($k);
@@ -163,17 +157,17 @@
     }
 }
 
-// A system with no wiki page, for itself or anything in it (`onWiki`): its dot at 75%
+// `onWiki` false
 .markerUnwritten {
     @include marker-scale(0.75);
 }
 
-// A system an episode went to (`visited`): its dot at 125%, winning over .markerUnwritten
+// `visited`; wins over .markerUnwritten
 .markerVisited {
     @include marker-scale(1.25);
 }
 
-// "Somewhere in GU space": a soft ring instead of a pin.
+// Region-precision places: a soft ring instead of a pin
 .markerFuzzy i {
     left: -4px;
     top: -4px;
@@ -199,7 +193,6 @@
     }
 }
 
-// "+ Add here", hung over the empty spot that was clicked: a small diamond on the spot, the button above it
 .addHere {
     position: absolute;
     top: 0;
@@ -289,8 +282,7 @@
     }
 }
 
-// The star's glow is a gradient disc under it (SystemView's `galaxy-star-glow`), never a
-// filter: a filter is worked out again on every frame the orbits move, and grows with the zoom
+// Glows are gradients, never filters: a filter is recomputed every frame and grows with zoom
 .starGlow {
     pointer-events: none;
 }
@@ -313,22 +305,18 @@
 .orb {
     cursor: pointer;
 
-    // Brighter on hover (a stroke, not a glow filter, which costs a blur per frame); select by clicking the orbit.
-    // Not while one partner of a pair is pointed at: that lights the partner alone.
+    // A stroke, not a glow filter (a blur per frame). Skipped while a pair partner is hovered: that lights the partner alone.
     &:hover:not(:has(.part:hover)) > .orbitLine {
         opacity: 1;
         stroke-width: 3;
     }
 
-    // The body's own disc only: a belt's band and dots and a ring's band are circles too, and an outline would redraw them as thin white lines
-    // (and not a black hole's shadow or photon ring: an outline there lands on the disk picture's hard inner edge)
+    // Excludes belt/ring circles (they'd get white outlines) and black hole parts (it lands on the disk picture's hard inner edge)
     &:hover > circle:not(.orbitLine):not(.orbitHit):not(.starGlow):not(.beltBand):not(.beltDots):not(.ringBand):not(.pairRing):not(.diskShadow):not(.photonRing),
-    // `.mover`: a planet or moon with what travels with it (its place on the orbit is written each tick)
     &:hover > .mover > circle:not(.ringBand):not(.starGlow):not(.pairRing),
     &:hover > .mover > rect {
         stroke: rgba(255, 255, 255, 0.85);
         stroke-width: 2;
-        // As thin zoomed in as zoomed out
         vector-effect: non-scaling-stroke;
     }
 }
@@ -346,8 +334,7 @@
     }
 }
 
-// A pair (its barycenter): one ring round both partners, lit when the pair itself is pointed at (not one of
-// its partners) or picked. Its transparent fill is the pair's own hit area, under the partners.
+// The transparent fill is the pair's hit area, under the partners.
 .pairRing {
     fill: transparent;
     stroke: transparent;
@@ -367,8 +354,7 @@
     stroke-width: 2.5;
 }
 
-// A black hole's photon ring (AccretionDisk.tsx), in its disk's color (`--ring`, set when a star tints the disk).
-// Pointed at, it burns brighter instead of an outline.
+// `--ring` is set when a star tints the disk
 .photonRing {
     stroke: var(--ring, #ff5a1a);
 }
@@ -380,7 +366,6 @@
     vector-effect: non-scaling-stroke;
 }
 
-// One partner of a pair: its own disc is ringed when it is pointed at or picked
 .part {
     cursor: pointer;
 
@@ -437,7 +422,6 @@
     box-shadow: inset -8px -8px 14px rgba(0, 0, 0, 0.45);
 }
 
-// A system's stars, overlapping, for its header (in place of .bigDot)
 .starDots {
     flex: none;
 }
@@ -452,11 +436,10 @@
     font: 0.72rem var(--font-mono);
 }
 
-// A GU designation (Sol-3) beside a body's own name
 .gu {
     margin-left: 0.6em;
     color: var(--text-muted);
-    // Not the pixel face: it has no lowercase, and Sol-3a needs its "a"
+    // The pixel face has no lowercase, and Sol-3a needs its "a"
     font: 0.7rem var(--font-mono);
     white-space: nowrap;
 
@@ -515,10 +498,9 @@
     align-items: center;
 }
 
-// The buttons at the foot of the galaxy level's sheet: in view however far the sheet is scrolled
 .sheetActions {
     position: sticky;
-    // Down over the sheet's own padding, or the rows would show through under the buttons
+    // Covers the sheet's padding, or rows show through under the buttons
     bottom: -12px;
     margin: 0 -12px -12px;
     padding: 8px 12px 12px;
@@ -597,7 +579,7 @@
     line-height: 1;
     cursor: pointer;
 
-    // Red on hover, as the site's delete controls are (`DeleteControl`)
+    // Matches `DeleteControl`
     &:hover {
         color: var(--ff1);
     }
@@ -664,13 +646,11 @@
     text-align: left;
     cursor: pointer;
 
-    // The space between the icon and the name is the designation column (a moon's letter, a star's), gaps included, and
-    // it gives way first (shrink 1000 to the text's 1), down to 1rem plus its letter, before the name wraps
+    // The designation column shrinks first (1000 vs 1) before the name wraps
     .desig {
         box-sizing: border-box;
         flex: 0 1000 calc(1.6em + 16px);
         min-width: auto;
-        // Never closer than 1rem: the padding stays when the column shrinks to its letter (or to nothing)
         padding-inline: 0.5rem;
         text-align: center;
     }
@@ -679,7 +659,6 @@
         min-width: 0;
     }
 
-    // The name moves as one piece (it breaks inside only when it is wider than the row on its own)
     .treeNameText {
         display: inline-block;
         max-width: 100%;
@@ -769,7 +748,6 @@
     }
 }
 
-/* A checkbox with its sentence beside it */
 .check {
     display: flex;
     gap: 8px;
@@ -825,7 +803,6 @@
     white-space: nowrap;
 }
 
-// A readout is a button: a click swaps it for a box to type the number into
 button.fieldReadout {
     padding: 0;
     border: 0;
@@ -885,7 +862,6 @@ button.fieldReadout {
     box-shadow: inset 0 0 0 1px var(--chip);
 }
 
-// The add modal's kinds: a card each, with the kind's picture as the system view draws it
 .kindCards {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(86px, 1fr));
@@ -1007,7 +983,7 @@ button.fieldReadout {
     padding-left: 3px;
     transform: none;
 
-    // Would run into the label before it: the tick stays, the text shows on hover (`ScaleInput`)
+    // Set by `ScaleInput` on collision
     &[data-crowded] {
         color: transparent;
     }
@@ -1037,7 +1013,6 @@ button.fieldReadout {
     }
 }
 
-// The view buttons: pictures, the two cameras joined and Recenter on its own
 .viewBtns {
     display: flex;
     gap: 8px;
@@ -1081,7 +1056,6 @@ button.fieldReadout {
     color: var(--text);
 }
 
-// Phones: add, the view buttons and the layers button on one row under the search box
 .cBar {
     display: flex;
     gap: 8px;
@@ -1099,7 +1073,6 @@ button.fieldReadout {
     }
 }
 
-// The create card steps aside while you click the map.
 .tucked {
     display: none !important;
 }
@@ -1164,7 +1137,6 @@ button.fieldReadout {
     flex: none;
 }
 
-// Listing results with no place open: as tall as its results, up to the whole column (it shrinks before the buttons under it)
 .cSearchTall {
     flex: 0 1 auto;
     min-height: 0;
@@ -1225,7 +1197,6 @@ button.fieldReadout {
     padding-block: 5px;
 }
 
-// The name over what it is and where; the wiki article's picture, when it has one, at the right
 .hitText {
     display: flex;
     flex: 1;
@@ -1320,20 +1291,18 @@ button.fieldReadout {
     border: 1px solid var(--border-loud);
 }
 
-// A swatch that is a picture (the Galaxy layer's swirl): the same box, no frame
 .layerSwatchIcon {
     flex: none;
     width: 12px;
     height: 12px;
 }
 
-// The grid's swatch keeps its 13 px so each line stays one sharp pixel, taking the 12 px of the others
+// 13 px so each line stays one sharp pixel
 .layerSwatchGrid {
     flex: none;
     margin-right: -1px;
 }
 
-// The Place names layer's swatch: a bold "Aa" in the labels' color, in the same box
 .layerSwatchText {
     flex: none;
     width: 12px;
@@ -1374,8 +1343,6 @@ button.fieldReadout {
     padding: 8px 10px 10px;
 }
 
-// Folded away: the view buttons sit straight under the heading
-// Star or planet markers
 .markerChoice {
     display: flex;
     gap: 8px;
@@ -1385,7 +1352,6 @@ button.fieldReadout {
     color: var(--text-muted);
 }
 
-// Starfield strength
 .skySlider {
     display: flex;
     gap: 8px;
@@ -1413,7 +1379,7 @@ button.fieldReadout {
     z-index: 5;
     background: radial-gradient(circle at 62% 50%, #0d1424, var(--void) 70%);
 
-    // The site's starfield, dimmed so that no star passes for a moon
+    // Dimmed so no star passes for a moon
     &::before {
         content: '';
         position: absolute;
@@ -1424,7 +1390,6 @@ button.fieldReadout {
     }
 }
 
-// Floating panels, as on the galaxy level.
 .sysPanels {
     position: absolute;
     top: 12px;
@@ -1461,7 +1426,6 @@ button.fieldReadout {
     }
 }
 
-// Phones only: folds the sheet up and down
 .sysToggle {
     display: none;
 }
@@ -1483,7 +1447,6 @@ button.fieldReadout {
     }
 }
 
-// The add buttons under the body list: always in view at the foot of the panel, however long the list
 .sysAdd {
     position: sticky;
     bottom: 0;
@@ -1501,7 +1464,6 @@ button.fieldReadout {
 
     svg {
         display: block;
-        // The wheel and a pinch zoom the diagram, a drag slides it
         touch-action: none;
     }
 }
@@ -1528,7 +1490,6 @@ button.fieldReadout {
     pointer-events: none;
 }
 
-// A belt round the star: a faint band in its own color, with lanes of dots in it
 .beltBand {
     fill: none;
     stroke: currentColor;
@@ -1558,7 +1519,6 @@ button.fieldReadout {
     fill: var(--map-nav) !important;
 }
 
-// A ring round a planet or moon
 .ringBand {
     fill: none;
     stroke: currentColor;
@@ -1575,7 +1535,6 @@ button.fieldReadout {
     opacity: 0.9;
 }
 
-// The star's temperate band, behind the orbits
 .habZone {
     opacity: 0.09;
     pointer-events: none;
@@ -1610,14 +1569,12 @@ button.fieldReadout {
     }
 }
 
-// Play or pause the orbits: bottom right, clear of the legend
 .sysMotion {
     position: absolute;
     right: 14px;
     bottom: 14px;
 }
 
-// Back to the galaxy: top left, right of the floating panels (on a phone, where the panels are a sheet at the foot, in the corner)
 .sysBack {
     position: absolute;
     top: 12px;
@@ -1709,7 +1666,6 @@ button.fieldReadout {
 }
 
 @media (max-width: 760px) {
-    // The diagram keeps the whole screen; the panels are one sheet over its foot, folded down to the crumbs until asked for
     .sysPanels {
         top: auto;
         left: 8px;
@@ -1726,7 +1682,7 @@ button.fieldReadout {
         border-bottom: 0;
     }
 
-    // One panel, not two cards: the cards' own boxes go, so the crumbs can stay at the sheet's top
+    // Cards lose their boxes so the crumbs can stick to the sheet's top
     .sysCard {
         display: contents;
 
@@ -1780,7 +1736,7 @@ button.fieldReadout {
         left: 8px;
     }
 
-    // Along the bottom, just over the folded sheet, clear of the "+ add a planet" label at the top of the rings
+    // Clear of the "+ add a planet" label at the top of the rings
     .sysLegend {
         top: auto;
         left: 8px;
@@ -1801,13 +1757,8 @@ button.fieldReadout {
 }
 
 // ---------- Scroll fades ----------
-// A scrolling sheet or panel (`.fade`) fades into its own background at an edge that has more past
-// it: strips of the panel's color over the content, at the top and the bottom of what shows. CSS
-// only: their opacity is a scroll-driven animation (`animation-timeline: scroll()`, the nearest
-// scrolling box), so the browser moves them with the scroll itself and no script runs. Where nothing
-// overflows the timeline is inactive and they keep their base opacity, 0. Where a sticky header or
-// footer holds the edge, the strip hangs off it instead (the crumbs, the rows of buttons below).
-// A browser without scroll-driven animations shows no fades.
+// Scroll-driven animations, no script. With no overflow the timeline is inactive and opacity stays 0;
+// browsers without support show no fades.
 $fade: 28px;
 
 @keyframes fadeShow {
@@ -1828,8 +1779,7 @@ $fade: 28px;
     }
 }
 
-// The animation, as longhands: the shorthand would reset the timeline, and a scroll timeline wants
-// the duration `auto` (1ms first for a browser that cannot read it)
+// Longhands: the shorthand would reset the timeline. 1ms first for browsers that can't read `auto`.
 @mixin scroll-fade($name, $range) {
     opacity: 0;
     pointer-events: none;
@@ -1842,7 +1792,6 @@ $fade: 28px;
     animation-range: $range;
 }
 
-// The top strip fades in over the first $fade of scroll, the bottom one out over the last $fade
 @mixin fade-top {
     background: linear-gradient(var(--surface), transparent);
     @include scroll-fade(fadeShow, 0px $fade);
@@ -1853,9 +1802,7 @@ $fade: 28px;
     @include scroll-fade(fadeHide, calc(100% - #{$fade}) 100%);
 }
 
-// Sticky strips in the panel's own flow, taking no room: a negative margin cancels each one's
-// height and the flex gap after (or before) it, and another the panel's side padding, so they span
-// the whole width (--fade-gap and --fade-pad, set on the panels that have either)
+// Negative margins cancel the strip's height, the flex gap (--fade-gap) and side padding (--fade-pad)
 .fade::before,
 .fade::after {
     content: '';
@@ -1873,7 +1820,6 @@ $fade: 28px;
     @include fade-top;
 }
 
-// Under a sticky row of buttons (z-index 1), which carries its own strip while it holds the edge
 .fade::after {
     bottom: 0;
     z-index: 0;
@@ -1891,7 +1837,6 @@ $fade: 28px;
     --fade-gap: 6px;
 }
 
-// The crumbs stay at the top of the system panel as it scrolls: its top strip hangs under them
 .crumbs {
     z-index: 2;
 
@@ -1906,7 +1851,6 @@ $fade: 28px;
     }
 }
 
-// The rows of buttons that hold the foot of a panel: its bottom strip sits over them
 .sheetActions::before,
 .sysAdd::before {
     content: '';
@@ -1918,8 +1862,6 @@ $fade: 28px;
     @include fade-bottom;
 }
 
-// Wide: each card of the system view scrolls, the first under its crumbs. Phones: the cards are one
-// sheet (`.sysPanels`), under the crumbs, and the bodies' add buttons are not its foot
 .sysPanels::before,
 .sysPanels::after,
 .sysCard:has(> .crumbs)::before {
@@ -1937,7 +1879,7 @@ $fade: 28px;
         display: none;
     }
 
-    // Folded to its crumbs, the sheet has nothing to scroll (the crumbs' strip alone overflows it)
+    // Folded, only the crumbs' strip overflows
     .sysShut::after,
     .sysShut .crumbs::after {
         display: none;
@@ -1960,7 +1902,6 @@ $fade: 28px;
         top: 100px;
     }
 
-    // Under the row of buttons, at the right: a short, scrolling list
     .cLeft > .viewPanel {
         align-self: flex-end;
         width: 196px;

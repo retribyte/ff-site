@@ -1,21 +1,12 @@
-// Paints the galaxy map's accretion disk into public/galaxy/accretion-disk.webp.
-//
-// Run once after changing how the disk looks: node scripts/paint-accretion-disk.mjs
-// The picture is the same on every run (the noise comes from a fixed hash, no randomness).
-//
-// The look is the textbook disk of a black hole feeding on gas (after NASA's simulated disk
-// on Wikimedia Commons): flat, bright, streaked along its orbit in a trailing spiral, hottest
-// at its inner edge, dark just inside it. The middle is left transparent: the system diagram
-// draws the black shadow and the thin photon ring itself (AccretionDisk.tsx), crisp at any zoom.
-// SHADOW there must match HOLE here.
+// Writes public/galaxy/accretion-disk.webp (deterministic): node scripts/paint-accretion-disk.mjs
+// The middle is transparent: AccretionDisk.tsx draws the shadow and photon ring as SVG so they stay
+// crisp at any zoom. Its SHADOW must match HOLE here.
 
 import sharp from 'sharp';
 import { fileURLToPath } from 'node:url';
 
 const SIZE = 512;
-/** The transparent middle, as a share of the picture's radius. */
 const HOLE = 0.24;
-/** Where the disk's bright inner edge starts. */
 const INNER = 0.3;
 
 function hash(i, j) {
@@ -24,7 +15,7 @@ function hash(i, j) {
     return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
 }
 
-/** Value noise that wraps every `period` along x, so it closes round the circle. */
+/** Wraps every `period` along x, so it closes round the circle. */
 function noise(x, y, period) {
     const xi = Math.floor(x);
     const yi = Math.floor(y);
@@ -87,16 +78,13 @@ for (let py = 0; py < SIZE; py++) {
         const r = Math.hypot(dx, dy);
         if (r >= 1 || r < HOLE) continue;
         const a = Math.atan2(dy, dx);
-        // Bright from just outside the gap, falling off outward, gone by the edge
         const profile = smooth(INNER - 0.02, INNER + 0.07, r) * Math.pow(INNER / Math.max(r, INNER), 1.3) * (1 - smooth(0.62, 1, r));
-        // Streaks wound in a trailing spiral: long along the orbit, fine across it
         const u = a + 2.4 * Math.log(r);
         const streak = fbm((((u / (2 * Math.PI)) % 1) + 1) % 1 * 10, Math.log(r) * 16, 10, 5);
-        // The side coming toward us a little brighter
+        // Doppler beaming: the approaching side is brighter
         const beam = 1 + 0.15 * Math.cos(a - Math.PI);
         const v = Math.max(0, Math.min(1, profile * beam * (0.4 + 1.3 * Math.pow(streak, 1.6))));
         const [cr, cg, cb] = ramp(v);
-        // Dark from the hole out to where the glow starts: no starlight through the gap
         const dark = 1 - smooth(0.26, 0.34, r);
         const glow = Math.min(1, v * 2.2);
         const alpha = glow + dark * (1 - glow);
@@ -110,11 +98,8 @@ for (let py = 0; py < SIZE; py++) {
 }
 
 const file = fileURLToPath(new URL('../public/galaxy/accretion-disk.webp', import.meta.url));
-// Untagged on purpose: no ICC profile or other color-space tag. A tagged picture is converted
-// into the screen's profile by a color-managed browser while the SVG drawn round it (the shadow,
-// the photon ring) is not, so on a wide-gamut screen the two stop matching (the same trouble as
-// the portraits' sRGB-tagged avatars: ff-server's stripColorSpace). sharp leaves metadata out
-// unless asked (never call withMetadata/keepIccProfile here); the check below makes sure.
+// Must stay untagged (no ICC profile): browsers color-manage tagged images but not the SVG drawn
+// around them, so they mismatch on wide-gamut screens. Never call withMetadata/keepIccProfile.
 await sharp(out, { raw: { width: SIZE, height: SIZE, channels: 4 } }).webp({ quality: 88, alphaQuality: 100 }).toFile(file);
 const written = await sharp(file).metadata();
 if (written.hasProfile || written.icc) throw new Error(`${file} came out with a color profile; it must be untagged`);

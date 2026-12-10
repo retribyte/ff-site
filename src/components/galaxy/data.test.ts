@@ -262,7 +262,7 @@ describe('accretion disks', () => {
         expect(pairZoneLimits(all, b, pair)[1]).toBeCloseTo(4.39 * 0.99);
         // The planet stays outside the farther star
         expect(pairZoneLimits(all, planet, pair)[0]).toBeCloseTo(0.2 * 1.01);
-        // A new belt: its band's inner edge (the width is added by the caller, `BodyFields`), here with a width given
+        // A belt's inner edge (`BodyFields` adds the width)
         expect(pairZoneLimits(all, { kind: 'belt', type: 'rocky', width: 1 }, pair)[0]).toBeCloseTo(0.2 * 1.01 + 0.5);
         // An inner pair reaches its orbit plus its own farther star's
         const inner = body('barycenter', pair.id, 1, { type: 'stars' });

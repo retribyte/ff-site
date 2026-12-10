@@ -1,7 +1,5 @@
 'use client';
 
-// The galaxy map's state: the places (loaded by the page, then kept in step with
-// ff-server through /site/ff/galaxy), the selection, and the view settings.
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSession } from '@/components/auth/SessionProvider';
@@ -12,7 +10,6 @@ import type { Layers, ViewMode } from './GalaxyScene';
 import { episodeNumberLabel, seasonOrder } from '@/lib/seasons';
 import type { Season } from '@/lib/types';
 
-/** An episode the travelogue picker can offer. */
 export interface EpisodeChoice {
     slug: string;
     /** "FF2 episode 4, Shady Business" */
@@ -32,7 +29,6 @@ async function call<T>(method: 'GET' | 'POST' | 'PATCH' | 'DELETE', path: string
     return json.data as T;
 }
 
-/** Where a place goes, as ff-server stores it. */
 export interface Where {
     pos: Vec3;
     precision: Precision;
@@ -46,20 +42,19 @@ const whereFields = (w: Where) => ({
     region: w.precision === 'region' && w.regionHint ? w.regionHint.toUpperCase() : null,
 });
 
-/** A body as sent to ff-server; `children` only when it goes up with a new system. */
+/** `children` only when created with a new system. */
 export interface NewBody {
     kind: BodyKind;
     name: string | null;
     type: string;
     radiusKm?: number;
-    /** Stars: mass in Suns; null or left out = the type's usual. */
+    /** Stars: in Suns; null = the type's default. */
     massSun?: number | null;
     orbit?: number;
-    /** Belts: how wide the band is. */
     width?: number;
     /** Planets: "this is planet N". */
     ordinal?: number | null;
-    /** Stations: the GUY year it was built, and its iteration. */
+    /** Stations: GUY year built. */
     builtYear?: number | null;
     iteration?: number | null;
     children?: NewBody[];
@@ -69,7 +64,6 @@ const bodyFields = (b: NewBody): Record<string, unknown> => ({
     kind: b.kind.toUpperCase(),
     name: b.name,
     type: b.type,
-    // A star sends an orbit only as a companion (the primary has none)
     ...(b.kind === 'belt' ? { orbit: b.orbit, width: b.width } : b.kind === 'star' ? b.orbit && { orbit: b.orbit } : { radiusKm: b.radiusKm, orbit: b.orbit }),
     ...(b.kind === 'star' && b.massSun != null && { massSun: b.massSun }),
     ...(b.kind === 'planet' && b.ordinal && { ordinal: b.ordinal }),
@@ -77,33 +71,30 @@ const bodyFields = (b: NewBody): Record<string, unknown> => ({
     ...(b.children && { children: b.children.map(bodyFields) }),
 });
 
-/** The written parts of a place or body; "" clears a description or slug. */
+/** "" clears a description or slug. */
 export interface TextPatch {
     name?: string;
     description?: string;
     slug?: string;
 }
 
-/** `color` null clears the body's own color, back to its type's. */
+/** `color` null reverts to the type's color. */
 export type BodyPatch = Partial<Pick<Body, 'type' | 'radiusKm' | 'massSun' | 'orbit' | 'width' | 'ordinal' | 'builtYear' | 'iteration'>> & { color?: string | null };
 
-/** A body with a patch laid over it. */
 function patched(b: Body, patch: BodyPatch): Body {
     const { color, ...rest } = patch;
     return color === undefined ? { ...b, ...rest } : { ...b, ...rest, color: color ?? undefined };
 }
 
-/** What the edit panel has changed and not saved: a body's fields and text, or a place's text (and a landmark's kind). */
 export type EditDraft = BodyPatch & TextPatch & { category?: string };
 
-/** The place or body being edited: nothing is sent until Save (`saveEdit`). */
+/** Nothing is sent until `saveEdit`. */
 interface Edit {
     placeId: number;
     bodyId: number | null;
     draft: EditDraft;
 }
 
-/** Whether a draft changes anything about what it edits, as saved. */
 function changes(place: Place | undefined, bodyId: number | null, draft: EditDraft): boolean {
     const of = bodyId === null ? place : place?.bodies.find((b) => b.id === bodyId);
     if (!place || !of) return false;
@@ -118,22 +109,19 @@ function changes(place: Place | undefined, bodyId: number | null, draft: EditDra
     });
 }
 
-/** localStorage: the view settings (camera, layers, starfield strength, orbit motion). */
 const VIEW_KEY = 'galaxyView';
 export const DEFAULT_SKY = 0.25;
 
 export function useGalaxyStore(initial: ApiPlace[], start: Address) {
     const { user } = useSession();
     const [places, setPlaces] = useState<Place[]>(() => initial.map(fromApi));
-    // What is open starts as the page's address says (`start`) and the address follows it from then on
     const [selPlaceId, setSelPlaceId] = useState<number | null>(start.placeId);
     const [selBodyId, setSelBodyId] = useState<number | null>(start.bodyId);
     const [level, setLevel] = useState<'galaxy' | 'system'>(start.level);
     const [view, setView] = useState<ViewMode>('tilt');
     const [layers, setLayers] = useState<Layers>({ galaxy: true, territories: true, rim: false, grid: true, octants: false, labels: true, transit: false, planets: false });
-    // How strongly the starfield shows behind the map, 0 to 1 (full strength is dizzying to turn in)
+    // 0–1; full strength is dizzying to turn in
     const [sky, setSky] = useState(DEFAULT_SKY);
-    // Bodies travel round their orbits in the system view
     const [motion, setMotion] = useState(true);
     const [restored, setRestored] = useState(false);
     const [flyToken, setFlyToken] = useState(0);
@@ -149,15 +137,14 @@ export function useGalaxyStore(initial: ApiPlace[], start: Address) {
 
     useEffect(() => {
         void loadTerritories().then(() => setReady(true));
-        // The view settings as this browser last left them (after the first paint, which the server drew without them)
+        // After first paint: the server render has no access to localStorage
         queueMicrotask(() => {
             let saved: Partial<{ view: unknown; layers: unknown; sky: unknown; motion: unknown }> = {};
             try {
                 saved = JSON.parse(localStorage.getItem(VIEW_KEY) ?? '{}') ?? {};
             } catch {
-                // Unreadable or blocked storage: the defaults stand
             }
-            // Phones and other touch-first devices start in the cheaper flat view.
+            // Touch-first devices default to the cheaper flat view
             if (saved.view === 'tilt' || saved.view === 'top') setView(saved.view);
             else if (window.matchMedia('(pointer: coarse), (max-width: 700px)').matches) setView('top');
             const kept = saved.layers;
@@ -183,11 +170,10 @@ export function useGalaxyStore(initial: ApiPlace[], start: Address) {
         try {
             localStorage.setItem(VIEW_KEY, JSON.stringify({ view, layers, sky, motion }));
         } catch {
-            // Not kept, then
         }
     }, [restored, view, layers, sky, motion]);
 
-    // The edit draft's body fields are drawn at once (the diagram, the portrait, the facts), as if saved
+    // Draft fields render immediately everywhere, as if saved
     const shown = useMemo(() => {
         if (edit?.bodyId == null) return places;
         const fields: BodyPatch = Object.fromEntries(Object.entries(edit.draft).filter(([key]) => !['name', 'description', 'slug', 'category'].includes(key)));
@@ -199,7 +185,7 @@ export function useGalaxyStore(initial: ApiPlace[], start: Address) {
     useEffect(() => {
         editRef.current = { edit, dirty };
     });
-    // Before anything else is opened: an edit with unsaved changes asks first (null: stay), else it ends
+    // null: the member chose to keep editing
     const leaveEdit = useCallback((placeId: number | null, bodyId: number | null): boolean => {
         const { edit: now, dirty: unsaved } = editRef.current;
         if (!now || (now.placeId === placeId && now.bodyId === bodyId)) return true;
@@ -207,7 +193,6 @@ export function useGalaxyStore(initial: ApiPlace[], start: Address) {
         setEdit(null);
         return true;
     }, []);
-    // Closing or reloading the tab with unsaved changes: the browser's own "leave this page?"
     useEffect(() => {
         if (!dirty) return;
         const onLeave = (e: BeforeUnloadEvent) => e.preventDefault();
@@ -218,8 +203,7 @@ export function useGalaxyStore(initial: ApiPlace[], start: Address) {
     const selPlace = shown.find((p) => p.id === selPlaceId) ?? null;
     const selBody = selPlace?.bodies.find((b) => b.id === selBodyId) ?? null;
 
-    // The address follows what is open. Opening or leaving a system is a step Back can undo;
-    // picking something else on the same level only rewrites the address.
+    // Entering or leaving a system pushes history; same-level picks replace it
     const url = addressUrl(selPlace, selBody, level);
     const lastUrl = useRef(url);
     useEffect(() => {
@@ -230,7 +214,6 @@ export function useGalaxyStore(initial: ApiPlace[], start: Address) {
         if (head(url) === head(now)) window.history.replaceState(null, '', url);
         else window.history.pushState(null, '', url);
     }, [url]);
-    // Back and Forward: open what the address they land on says
     const placesRef = useRef(places);
     useEffect(() => {
         placesRef.current = places;
@@ -240,7 +223,6 @@ export function useGalaxyStore(initial: ApiPlace[], start: Address) {
             const path = window.location.pathname.split('/').filter(Boolean).slice(1).map(decodeURIComponent);
             const to = readAddress(path, new URLSearchParams(window.location.search).get('at'), placesRef.current);
             if (!to) return;
-            // Kept editing: the address goes back to what is still open
             if (!leaveEdit(to.placeId, to.bodyId)) return window.history.pushState(null, '', lastUrl.current);
             setSelPlaceId(to.placeId);
             setSelBodyId(to.bodyId);
@@ -250,7 +232,7 @@ export function useGalaxyStore(initial: ApiPlace[], start: Address) {
         return () => window.removeEventListener('popstate', onPop);
     }, [leaveEdit]);
 
-    /** Opens a place or a body in it; answers false when the member chose to keep editing instead. */
+    /** False when the member chose to keep editing instead. */
     const select = useCallback((placeId: number | null, bodyId: number | null = null): boolean => {
         if (!leaveEdit(placeId, bodyId)) return false;
         setSelPlaceId(placeId);
@@ -266,7 +248,7 @@ export function useGalaxyStore(initial: ApiPlace[], start: Address) {
         return place;
     };
 
-    /** Runs one change against ff-server; a failure is shown, and answers null. */
+    /** Shows any failure and returns null. */
     async function attempt<T>(change: () => Promise<T>): Promise<T | null> {
         try {
             const result = await change();
@@ -282,12 +264,12 @@ export function useGalaxyStore(initial: ApiPlace[], start: Address) {
 
     return {
         user,
-        /** The place's creator or an admin (ff-server enforces it; this only hides controls). */
+        /** Only hides controls; ff-server enforces it. */
         canEdit: (place: Place) => !!user && (user.role === 'ADMIN' || user.id === place.owner.id),
         ready,
-        /** The saved view settings are in: until then nothing is drawn, so the defaults never flash by. */
+        /** Nothing draws until true, so the defaults never flash by. */
         restored,
-        /** The browser has no WebGL: the map is a still picture, with no camera and no layers to switch. */
+        /** No WebGL: the map falls back to a still picture. */
         still,
         setStill: useCallback(() => setStill(true), []),
         error,
@@ -295,22 +277,19 @@ export function useGalaxyStore(initial: ApiPlace[], start: Address) {
         places: shown,
         selPlace,
         selBody,
-        /** The edit panel is open on what is selected. */
         editing: !!edit && edit.placeId === selPlaceId && edit.bodyId === selBodyId,
-        /** Its draft, and whether it changes anything. */
         draft: edit?.draft ?? {},
         dirty,
         startEdit(placeId: number, bodyId: number | null) {
             setEdit({ placeId, bodyId, draft: {} });
         },
-        /** Adds to the draft; shown at once, sent by Save. */
         draftEdit(fields: EditDraft) {
             setEdit((now) => now && { ...now, draft: { ...now.draft, ...fields } });
         },
         cancelEdit() {
             setEdit(null);
         },
-        /** Sends the whole draft as one change; the panel stays open on the draft if ff-server refuses it. */
+        /** The panel stays open on the draft if ff-server refuses it. */
         async saveEdit(): Promise<boolean> {
             const now = editRef.current.edit;
             if (!now) return true;
@@ -365,7 +344,7 @@ export function useGalaxyStore(initial: ApiPlace[], start: Address) {
             placeCb.current = null;
             setPlacing(false);
         },
-        /** A new landmark, or a new system with its star (`bodies: [star]`); `name` null = not named yet. */
+        /** A system is created with its star (`bodies: [star]`). */
         addPlace(p: { kind: 'system' | 'landmark'; name: string | null; where: Where; category?: string; star?: NewBody }) {
             return attempt(async () =>
                 putPlace(
@@ -391,21 +370,20 @@ export function useGalaxyStore(initial: ApiPlace[], start: Address) {
             setPlaces((all) => all.filter((p) => p.id !== id));
             select(null);
         },
-        /** Adds a body under `parentId`; answers its id. */
         async addBody(placeId: number, parentId: number, b: NewBody): Promise<number | null> {
             const made = await attempt(() => call<ApiBody>('POST', `/places/${placeId}/bodies`, { ...bodyFields(b), parentId }));
             if (!made) return null;
             await refreshPlace(placeId);
             return made.id;
         },
-        /** Makes a star or planet one of a pair (ff-server POST /bodies/:id/pair); answers whether it worked. */
+        /** POST /bodies/:id/pair */
         async pairBody(placeId: number, bodyId: number, pair: { orbit: number; companion: Record<string, unknown>; circumbinary: boolean }): Promise<boolean> {
             const place = await attempt(() => call<ApiPlace>('POST', `/bodies/${bodyId}/pair`, pair));
             if (!place) return false;
             await refreshPlace(placeId);
             return true;
         },
-        /** Every episode in archive order, for the travelogue picker; null until `loadEpisodes` has answered. */
+        /** null until `loadEpisodes` resolves. */
         episodes,
         loadEpisodes() {
             if (episodesAsked.current) return;
@@ -425,11 +403,9 @@ export function useGalaxyStore(initial: ApiPlace[], start: Address) {
                     }),
                 );
             }).then((ok) => {
-                // Failed: the next open of the picker asks again
                 if (ok === null) episodesAsked.current = false;
             });
         },
-        /** Tags an episode on a place, or on one of its bodies. */
         async tagEpisode(placeId: number, bodyId: number | null, episode: string) {
             const made = await attempt(() => call<unknown>('POST', `/places/${placeId}/travelogue`, { episode, bodyId }));
             if (made === null) return false;

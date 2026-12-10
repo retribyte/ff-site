@@ -1,7 +1,6 @@
 'use client';
 
-// The galaxy itself: three.js draws its shape, the territories and the sector grid;
-// places are DOM markers projected on top each frame.
+// three.js draws the galaxy; places are DOM markers projected on top each frame.
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
@@ -14,21 +13,13 @@ import styles from './galaxy.module.scss';
 
 export type ViewMode = 'tilt' | 'top';
 export interface Layers {
-    /** The painted galaxy disc. */
     galaxy: boolean;
-    /** GU, ADE and LR territory, with their names. */
     territories: boolean;
-    /** Dim highlight over Outer Rim sectors. */
     rim: boolean;
-    /** Plain sector grid on the plane. */
     grid: boolean;
-    /** Colored octant slabs and octant names. */
     octants: boolean;
-    /** Names beside the place markers. */
     labels: boolean;
-    /** The arms and the Bakree and Omega routes as colored transit lines. */
     transit: boolean;
-    /** A system's marker is its most notable planet, moon or station (`featuredBody`), picture and name, in place of its star. */
     planets: boolean;
 }
 
@@ -38,29 +29,24 @@ interface Props {
     onSelect: (id: number | null) => void;
     view: ViewMode;
     layers: Layers;
-    /** When set, the next click on the map reports a position (top-down only). */
+    /** Top-down only. */
     placing: boolean;
     onPlace: (pos: Vec3) => void;
     /** Changing this number flies the camera to the selected place. */
     flyToken: number;
-    /** Double-click on a marker. */
     onOpen?: (id: number) => void;
     /** Changing this number puts the camera back where it started. */
     resetToken?: number;
-    /** Given to whoever may add: a click on empty space offers "+ Add here", and this takes the spot. */
+    /** Only for members who may add: enables "+ Add here" on empty space. */
     onAddAt?: (pos: Vec3) => void;
-    /** How strongly the starfield shows behind the map, 0 to 1. */
+    /** 0–1 */
     sky?: number;
-    /** Called once when there is no WebGL and the still picture is shown instead. */
     onStill?: () => void;
-    /** Something covers the whole map (the system view): nothing is drawn meanwhile. */
+    /** The system view covers the map; skip drawing meanwhile. */
     paused?: boolean;
 }
 
-/**
- * The galaxy's shape as one soft painted disc (bulge, bar, four arms), not a
- * cloud of star points: dots read as places and bury the real markers.
- */
+/** Painted, not star points: dots read as places and bury the real markers. */
 function buildGalaxy(): THREE.Group {
     const group = new THREE.Group();
     const size = 1024;
@@ -88,11 +74,9 @@ function buildGalaxy(): THREE.Group {
             blob(x, y, w, '150,185,255', (major ? 0.03 : 0.02) * (1 - (0.6 * n) / 260));
         }
     }
-    // Bar along +y, then the bulge.
     for (let n = -24; n <= 24; n++) blob(0, (n / 24) * 12, 4.2 - Math.abs(n) / 12, '255,214,160', 0.035);
     blob(0, 0, 7, '255,222,170', 0.55);
     blob(0, 0, 3, '255,240,215', 0.6);
-    // Fade out at the edge of the disk.
     g.globalCompositeOperation = 'destination-in';
     const mask = g.createRadialGradient(size / 2, size / 2, DISK_R * 0.86 * k, size / 2, size / 2, DISK_R * k);
     mask.addColorStop(0, 'rgba(0,0,0,1)');
@@ -105,14 +89,13 @@ function buildGalaxy(): THREE.Group {
     disc.position.z = -0.12;
     disc.renderOrder = -2;
     group.add(disc);
-    // The galaxy's body: clouds of large soft puffs with real thickness, over the painted disc.
     const { light, dust } = galaxyClouds();
-    // Named, because the live scene takes them out and draws them at half size (`cloudLayer`).
+    // Named so the live scene can pull them into `cloudLayer`
     const clouds = new THREE.Group();
     clouds.name = 'clouds';
     clouds.add(puffMesh(light, false, -1.6), puffMesh(dust, true, -1.5));
     group.add(clouds);
-    // A glow that still shows edge-on, where the flat disc vanishes.
+    // Still visible edge-on, where the flat disc vanishes
     const gc = document.createElement('canvas');
     gc.width = gc.height = 128;
     const gg = gc.getContext('2d')!;
@@ -128,10 +111,8 @@ function buildGalaxy(): THREE.Group {
     return group;
 }
 
-// The four arms, each a log spiral r = ARM_R0 * exp(ARM_PITCH * t) at angle `off + t`. Laid out
-// this way they fall where the Milky Way's do as seen from Sol (26.7 klyr out, 27 degrees off the
-// bar): Norma at about 12 klyr, Scutum-Crux 17, Sagittarius 24, Sol, then Perseus 33; the
-// Norma spiral's second turn is the Outer arm. Scutum-Crux and Perseus are the two major arms.
+// Tuned so the arms cross the Sol line where the Milky Way's do: Norma ~12 klyr, Scutum-Crux 17,
+// Sagittarius 24, Sol 26.7, Perseus 33. Norma's second turn is the Outer arm.
 const ARM_PITCH = Math.tan((12 * Math.PI) / 180);
 const ARM_R0 = 11;
 const ARMS = [
@@ -144,19 +125,12 @@ const armPoint = (off: number, t: number): [number, number, number] => {
     const r = ARM_R0 * Math.exp(ARM_PITCH * t);
     return [r * Math.cos(off + t), r * Math.sin(off + t), r];
 };
-/** Sol's own short arm, between Sagittarius and Perseus: the angle Sol sits at and how far out. */
 const ORION = { angle: Math.atan2(23.79, -12.122), r: 26.7 };
 
-/** One soft cloud: where it is (klyr), how wide, its color (0..1) and how strong. */
+/** Position in klyr; color 0..1. */
 type Puff = [x: number, y: number, z: number, size: number, r: number, g: number, b: number, alpha: number];
 
-/**
- * The Milky Way as a few thousand overlapping clouds, each several klyr wide so none
- * reads as a star or a place: the bulge and bar (warm, thick), four arms along the
- * painted spiral (blue-white with pink star-forming patches, thinner outward), the
- * haze between them, a faint halo, and dark dust lanes along each arm's inner edge.
- * Seeded, so the galaxy looks the same on every visit.
- */
+/** Each cloud is several klyr wide so none reads as a star or a place. Seeded, so it is stable across visits. */
 function galaxyClouds(): { light: Puff[]; dust: Puff[] } {
     let seed = 0x5a17a;
     const rnd = () => {
@@ -169,24 +143,20 @@ function galaxyClouds(): { light: Puff[]; dust: Puff[] } {
     const between = (lo: number, hi: number) => lo + (hi - lo) * rnd();
     const light: Puff[] = [];
     const dust: Puff[] = [];
-    // Fewer clouds where the screen is small and the chip is modest
     const amount = typeof window !== 'undefined' && window.matchMedia('(pointer: coarse), (max-width: 700px)').matches ? 0.5 : 1;
     const count = (n: number) => Math.round(n * amount);
     const strength = 1 / Math.sqrt(amount);
 
-    // Bulge: a round, warm body, brightest and whitest at the middle
     for (let n = count(520); n > 0; n--) {
         const [x, y, z] = [gauss() * 2.9, gauss() * 2.9, gauss() * 2.0];
         const core = Math.exp(-Math.hypot(x, y, z * 1.4) / 3);
         light.push([x, y, z, between(2.4, 5), 1, 0.86 + 0.1 * core, 0.66 + 0.25 * core, strength * (0.022 + 0.045 * core)]);
     }
-    // Bar along +y
     for (let n = count(320); n > 0; n--) {
         const y = between(-11.5, 11.5);
         const thin = 1 - 0.55 * (Math.abs(y) / 11.5);
         light.push([gauss() * 1.5 * thin, y, gauss() * 1.1 * thin, between(2.2, 4.2), 1, 0.8, 0.58, strength * 0.032 * thin]);
     }
-    // Arms
     const tMax = Math.log((DISK_R * 0.96) / ARM_R0) / ARM_PITCH;
     ARMS.forEach(({ off, major }, arm) => {
         const at = (t: number) => {
@@ -196,7 +166,6 @@ function galaxyClouds(): { light: Puff[]; dust: Puff[] } {
         for (let n = count(major ? 1500 : 950); n > 0; n--) {
             const u = rnd();
             const p = at(u * tMax);
-            // Clumps: the arm is patchy, not a smooth band
             const clump = 0.45 + 0.55 * Math.pow(Math.sin(u * 37 + arm * 1.7) * 0.5 + 0.5, 1.5);
             const [dx, dy] = [gauss() * p.width * 0.62, gauss() * p.width * 0.62];
             const z = gauss() * (0.95 - 0.5 * (p.r / DISK_R));
@@ -214,20 +183,17 @@ function galaxyClouds(): { light: Puff[]; dust: Puff[] } {
             dust.push([p.x * inward, p.y * inward, gauss() * 0.3, between(2.6, 5.2), 0.02, 0.015, 0.03, strength * 0.085 * (1 - 0.5 * u)]);
         }
     });
-    // The Orion Spur: the short, faint arm Sol sits in
     for (let n = count(150); n > 0; n--) {
         const turn = between(-0.75, 0.6);
         const r = ORION.r * Math.exp(ARM_PITCH * 1.4 * turn);
         const fade = 1 - Math.abs(turn + 0.075) / 0.72;
         light.push([r * Math.cos(ORION.angle + turn) + gauss() * 1.1, r * Math.sin(ORION.angle + turn) + gauss() * 1.1, gauss() * 0.55, between(2.4, 4.6), 0.6, 0.74, 1, strength * 0.05 * fade]);
     }
-    // The thin disc between the arms
     for (let n = count(700); n > 0; n--) {
         const r = 6 + (DISK_R * 0.93 - 6) * Math.pow(rnd(), 0.8);
         const a = rnd() * Math.PI * 2;
         light.push([r * Math.cos(a), r * Math.sin(a), gauss() * 0.7, between(4.5, 9), 0.6, 0.66, 0.9, strength * 0.02 * (1 - 0.55 * (r / DISK_R))]);
     }
-    // Halo
     for (let n = count(140); n > 0; n--) {
         light.push([gauss() * 13, gauss() * 13, gauss() * 8, between(10, 18), 0.75, 0.78, 1, strength * 0.007]);
     }
@@ -235,12 +201,8 @@ function galaxyClouds(): { light: Puff[]; dust: Puff[] } {
 }
 
 /**
- * Draws puffs as camera-facing discs that are solid at the middle and gone at the rim, all
- * in one call. Light adds to what is behind it and dust covers it; both also keep count, in
- * the alpha channel, of how much of the background is left, so the same meshes can be drawn
- * straight onto the map or into a picture of their own that is laid over it afterwards
- * (`cloudLayer`). A puff that would fill the screen thins out and then is not drawn at all:
- * up close it would be a wash over everything, at the price of the whole screen per puff.
+ * Alpha tracks how much background is left, so the same meshes work drawn straight onto the map or
+ * into `cloudLayer`'s offscreen target. Screen-filling puffs fade out: a wash that costs a full screen each.
  */
 function puffMesh(puffs: Puff[], dust: boolean, renderOrder: number): THREE.Mesh {
     const geo = new THREE.InstancedBufferGeometry();
@@ -263,7 +225,6 @@ function puffMesh(puffs: Puff[], dust: boolean, renderOrder: number): THREE.Mesh
                 void main() {
                     vAt = position.xy;
                     vec4 mv = modelViewMatrix * vec4(center.xyz, 1.0);
-                    // The puff's width in screen heights
                     float span = center.w * projectionMatrix[1][1] / (2.0 * max(-mv.z, 0.001));
                     float keep = 1.0 - smoothstep(1.0, 2.5, span);
                     vTint = vec4(tint.rgb, tint.a * keep);
@@ -294,14 +255,10 @@ function puffMesh(puffs: Puff[], dust: boolean, renderOrder: number): THREE.Mesh
     return mesh;
 }
 
-/** The clouds' picture is this fraction of the map's own size each way: they are soft, so it does not show. */
+/** Soft enough that the lower resolution doesn't show. */
 const CLOUD_SCALE = 0.5;
 
-/**
- * Where the live scene draws the clouds: a picture of their own, smaller than the screen
- * (thousands of overlapping puffs are most of the map's cost, and it goes by the pixel), and
- * the full-screen sheet that lays that picture over the painted disc.
- */
+/** Offscreen at reduced size: the puffs are most of the map's cost, and it scales with pixels. */
 function cloudLayer(): { target: THREE.WebGLRenderTarget; sheet: THREE.Mesh } {
     const target = new THREE.WebGLRenderTarget(1, 1, { depthBuffer: false });
     const sheet = new THREE.Mesh(
@@ -313,7 +270,7 @@ function cloudLayer(): { target: THREE.WebGLRenderTarget; sheet: THREE.Mesh } {
             depthTest: false,
             depthWrite: false,
             transparent: true,
-            // The picture's color already has its strength in it; its alpha is how much it hides
+            // Premultiplied: alpha is how much it hides
             blending: THREE.CustomBlending,
             blendSrc: THREE.OneFactor,
             blendDst: THREE.OneMinusSrcAlphaFactor,
@@ -328,7 +285,7 @@ function cloudLayer(): { target: THREE.WebGLRenderTarget; sheet: THREE.Mesh } {
 
 type Groups = Record<'galaxy' | 'grid' | 'octants' | 'ring' | 'terr' | 'rim' | 'transit', THREE.Object3D>;
 
-/** Everything the map draws, one group per layer. `onTerritories` runs once the territory picture has loaded into its group. */
+/** `onTerritories` runs once the territory picture has loaded. */
 function buildWorld(fontDisplay: string, onTerritories?: () => void): Groups {
     const galaxy = buildGalaxy();
     const grid = buildGrid();
@@ -337,8 +294,7 @@ function buildWorld(fontDisplay: string, onTerritories?: () => void): Groups {
     const rim = buildRim();
     const terr = new THREE.Group();
     terr.rotation.z = MAP_ROT;
-    // Each name at the deepest point inside its territory (in territories.png, the plane's own frame), as large as
-    // the territory has room for; the Republic's is narrow, so its name takes two lines
+    // At each territory's deepest interior point (territories.png frame); the Republic's is narrow, so two lines
     terr.add(
         textSprite('Galactic Union', REGIONS.gu.color, fontDisplay, [-3, 18.2, 1.2], 7),
         textSprite('ADE', REGIONS.ade.color, fontDisplay, [22.2, -5.5, 1.2], 6),
@@ -353,7 +309,6 @@ function buildWorld(fontDisplay: string, onTerritories?: () => void): Groups {
         terr.add(plane);
         onTerritories?.();
     });
-    // The slab's thickness, hinted by a faint outline above and below the plane.
     for (const z of [H, -H]) {
         const box = new THREE.LineLoop(
             new THREE.BufferGeometry().setFromPoints([[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([sx, sy]) => new THREE.Vector3(sx * N * S, sy * N * S, z))),
@@ -364,7 +319,6 @@ function buildWorld(fontDisplay: string, onTerritories?: () => void): Groups {
     return { galaxy, rim, terr, grid, octants, ring, transit: buildTransit(fontDisplay) };
 }
 
-/** A flat colored band along a path on the plane, like a line on a transit map. */
 function ribbon(path: [number, number][], color: string, width = 0.5): THREE.Mesh {
     const position: number[] = [];
     const index: number[] = [];
@@ -384,19 +338,15 @@ function ribbon(path: [number, number][], color: string, width = 0.5): THREE.Mes
     return mesh;
 }
 
-// The line colors of the old "Comprehensive Map" (the subway-style one). Perseus was not on it.
+// Colors from the old subway-style "Comprehensive Map", which had no Perseus.
 const LINE_COLORS = { outer: '#ff2fd6', threeKpc: '#ffe600', scutum: '#22e02a', sagittarius: '#2f8cff', perseus: '#35d6d0', bakree: '#ff2a2a', omega: '#ff8a1f' };
-/** The routes between saved places, by slug, in order. */
+/** By slug, in order. */
 const ROUTES: { color: string; stops: string[] }[] = [
     { color: LINE_COLORS.bakree, stops: ['bakree_nebula', 'sol', 'ptorei_nebula'] },
     { color: LINE_COLORS.omega, stops: ['geche_customs', 'padox_district', 'bagriburg', 'vanta_outer_junction'] },
 ];
 
-/**
- * The transit-map layer: each arm drawn as a colored line along its spiral, named as on
- * the old subway-style map (the Norma spiral is "3kpc" near the bar and "Outer" beyond
- * 20 klyr). The routes between places are added by the scene, which knows the places.
- */
+/** Arm names follow the old map: Norma is "3kpc" near the bar and "Outer" beyond 20 klyr. Routes are added by the scene. */
 function buildTransit(fontDisplay: string): THREE.Group {
     const group = new THREE.Group();
     const tMax = Math.log((DISK_R * 0.97) / ARM_R0) / ARM_PITCH;
@@ -433,11 +383,10 @@ function buildTransit(fontDisplay: string): THREE.Group {
     return group;
 }
 
-// The site's starfield (public/images/starfield.svg), which tiles seamlessly at this size
+// public/images/starfield.svg tiles seamlessly at this size
 const STAR_TILE = { w: 1334, h: 1000 };
 const VOID = '#05080e';
 
-/** The starfield tile painted onto the map's own black, as a texture that repeats. */
 function loadStarfield(): Promise<THREE.Texture | null> {
     return new Promise((resolve) => {
         const img = new Image();
@@ -459,16 +408,9 @@ function loadStarfield(): Promise<THREE.Texture | null> {
     });
 }
 
-/**
- * The starfield behind the map, two ways. `box` is a skybox for the rotating view: a
- * cube around the camera with the tile repeated on every face (the scene keeps it
- * centred on the camera, so the stars turn with the view and never come nearer).
- * `flat` is for top-down and the still picture: the tile laid straight onto the
- * screen at its own size, `pixelRatio` device pixels to one of its own.
- */
+/** `box`: a skybox for the rotating view, kept centred on the camera. `flat`: screen-space, for top-down and the still. */
 function buildSky(tex: THREE.Texture, pixelRatio: number, opacity: number): Sky {
     const faces = tex.clone();
-    // A face spans 90 degrees; this many tiles across it keeps a star about its drawn size at the map's lens
     faces.repeat.set(1.5, 2);
     faces.needsUpdate = true;
     const box = new THREE.Mesh(new THREE.BoxGeometry(2000, 2000, 2000), new THREE.MeshBasicMaterial({ map: faces, side: THREE.BackSide, depthTest: false, depthWrite: false, transparent: true, opacity }));
@@ -502,22 +444,16 @@ interface Sky {
     flat: THREE.Mesh;
 }
 
-/** Fades the starfield toward the map's black: 0 is none of it, 1 all of it. */
 function setSkyOpacity(sky: Sky, opacity: number) {
     (sky.box.material as THREE.MeshBasicMaterial).opacity = opacity;
     (sky.flat.material as THREE.ShaderMaterial).uniforms.opacity.value = opacity;
 }
 
-/** Half the width, in klyr, of the square the still picture covers (top-down, +y up, Sagittarius A in the middle). */
+/** klyr */
 export const STILL_HALF = 52;
-/** How strongly the still picture shows the starfield (the setting's default). */
 const STILL_SKY = 0.25;
 
-/**
- * The map as one top-down picture, for browsers without WebGL (which cannot run this:
- * `/galaxy/still`, a dev-only page, draws it for saving as public/galaxy/still.webp).
- * Answers a data URL once the territory picture is in.
- */
+/** Run on the dev-only `/galaxy/still` page to regenerate public/galaxy/still.webp for no-WebGL browsers. */
 export function renderStill(size: number, fontDisplay: string): Promise<string> {
     return new Promise((resolve) => {
         const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
@@ -543,25 +479,18 @@ export function renderStill(size: number, fontDisplay: string): Promise<string> 
     });
 }
 
-/** A marker on screen this frame: its dot's centre and half-size. */
 interface Spot {
     node: HTMLButtonElement;
     x: number;
     y: number;
     r: number;
-    /** The selection's name is placed before all others. */
     first: boolean;
     system: boolean;
 }
 
 const labelWidths = new WeakMap<HTMLElement, { text: string; width: number }>();
 
-/**
- * Keeps name labels off other places' dots and off each other, so a label never takes a
- * neighbour's clicks: each name goes right of its dot, else left, else it is hidden
- * (`data-label`; a hidden name still shows on hover). The selection is placed first,
- * then systems, then landmarks.
- */
+/** So a label never takes a neighbour's clicks. A hidden name still shows on hover. */
 function declutter(spots: Spot[]) {
     spots.sort((a, b) => Number(b.first) - Number(a.first) || Number(b.system) - Number(a.system));
     const taken: [number, number, number, number][] = [];
@@ -590,8 +519,7 @@ function declutter(spots: Spot[]) {
     }
 }
 
-/** Text that lives in the scene (so it sits under the place markers and scales with the map). */
-/** A name that always faces the camera; `scale` is the height of one line in klyr, and `\n` starts another line. */
+/** `scale`: line height in klyr. */
 function textSprite(text: string, color: string, font: string, at: [number, number, number], scale: number): THREE.Sprite {
     const lines = text.split('\n');
     const c = document.createElement('canvas');
@@ -604,7 +532,6 @@ function textSprite(text: string, color: string, font: string, at: [number, numb
     g.textBaseline = 'middle';
     g.shadowColor = 'rgba(0,0,0,.95)';
     g.shadowBlur = 14;
-    // Lines closer than a full line apart, as set type is
     lines.forEach((line, i) => g.fillText(line, 384, c.height / 2 + (i - (lines.length - 1) / 2) * 76));
     const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), transparent: true, depthWrite: false, depthTest: false }));
     sp.scale.set(scale * 6, scale * lines.length, 1);
@@ -619,7 +546,6 @@ const lineSegs = (arr: number[], color: string, opacity: number) => {
     return new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color, transparent: true, opacity, depthWrite: false }));
 };
 
-/** The plain, neutral sector grid on the plane. */
 function buildGrid(): THREE.Group {
     const group = new THREE.Group();
     const fine: number[] = [];
@@ -633,7 +559,6 @@ function buildGrid(): THREE.Group {
     return group;
 }
 
-/** The Sector Grid artifact's eight colored octant slabs, with their names. */
 function buildOctants(font: string): THREE.Group {
     const group = new THREE.Group();
     for (const o of OCTS) {
@@ -656,7 +581,6 @@ function buildOctants(font: string): THREE.Group {
     return group;
 }
 
-/** Dim boxes over every Outer Rim sector, above and below the plane. */
 function buildRim(): THREE.Group {
     const group = new THREE.Group();
     const mat = new THREE.MeshBasicMaterial({ color: REGIONS.rim.color, transparent: true, opacity: 0.04, depthWrite: false });
@@ -678,44 +602,37 @@ function dashedRing(r: number, color: string, opacity: number): THREE.Line {
     return line;
 }
 
-// The camera may not leave the galaxy: its focus stays inside the disk and it can only back off this far.
 const FOCUS_R = 38;
 const HOME: Vec3 = [44, -66, 44];
-/** How long a pick waits before it moves anything (the camera; on phones, the sheet), so a second tap can land on the same spot for a double-click. */
+/** Lets a second tap land on the same spot for a double-click before anything moves. */
 export const DOUBLE_TAP_MS = 420;
 const FLAT_FOV = 4;
 /** How much farther the long top-down lens stands to frame the same area. */
 const FLAT = Math.tan((24 * Math.PI) / 180) / Math.tan(((FLAT_FOV / 2) * Math.PI) / 180);
-/**
- * Where the top-down camera sits from its focus: straight above, a hair toward -y so
- * that +y (the line between the N and E octants) is always up on screen. The frame
- * loop puts the camera back on this line every frame, so top-down cannot turn or tilt.
- */
+/** A hair toward -y so +y is always up on screen. */
 const TOP_DIR = new THREE.Vector3(0, -0.0005, 1).normalize();
 
 export default function GalaxyScene({ places, selectedId, onSelect, view, layers, placing, onPlace, flyToken, resetToken = 0, onOpen, onStill, onAddAt, sky = STILL_SKY, paused = false }: Props) {
     const hostRef = useRef<HTMLDivElement>(null);
     const markerRefs = useRef(new Map<number, HTMLButtonElement>());
-    const three = useRef<{ camera: THREE.PerspectiveCamera; controls: OrbitControls; groups: Groups; sky: Sky | null; goal: THREE.Vector3 | null; camGoal: THREE.Vector3 | null; distGoal: number | null; top: boolean; maxBase: number; /** Something changed that the camera does not show: draw the next frame. */ dirty: boolean } | null>(null);
-    // The empty spot last clicked, which the "+ Add here" button hangs over
+    const three = useRef<{ camera: THREE.PerspectiveCamera; controls: OrbitControls; groups: Groups; sky: Sky | null; goal: THREE.Vector3 | null; camGoal: THREE.Vector3 | null; distGoal: number | null; top: boolean; maxBase: number; dirty: boolean } | null>(null);
     const [spot, setSpot] = useState<Vec3 | null>(null);
     const spotRef = useRef<HTMLButtonElement>(null);
     const live = useRef({ places, placing, onPlace, onSelect, selectedId, sky, spot, canAdd: !!onAddAt, paused });
-    // Written straight to the page: the pointer moves far too often to draw the whole map's markers again each time
+    // Bypasses React: pointer moves are too frequent to re-render every marker
     const readoutRef = useRef<HTMLSpanElement>(null);
     const [failed, setFailed] = useState(false);
 
     useEffect(() => {
         live.current = { places, placing, onPlace, onSelect, selectedId, sky, spot, canAdd: !!onAddAt, paused };
         if (three.current?.sky) setSkyOpacity(three.current.sky, sky);
-        // Whatever this render changed (places, layers, the view, the stars), the next frame draws it
         if (three.current) three.current.dirty = true;
     });
 
     useEffect(() => {
         const host = hostRef.current!;
         let renderer: THREE.WebGLRenderer;
-        // A phone or tablet: no edge smoothing and fewer pixels, which its screen is too dense to miss
+        // Touch screens are dense enough to skip antialiasing and render fewer pixels
         const coarse = window.matchMedia('(pointer: coarse)').matches;
         try {
             renderer = new THREE.WebGLRenderer({ antialias: !coarse });
@@ -732,21 +649,18 @@ export default function GalaxyScene({ places, selectedId, onSelect, view, layers
         camera.up.set(0, 0, 1);
         camera.position.set(...HOME);
         const controls = new OrbitControls(camera, renderer.domElement);
-        // No damping: a drag moves the map with the pointer and stops when it does (the user's call, 2026-11-30: the
-        // inertia made the map trail the finger and coast on after it)
+        // No damping: inertia made the map trail the finger and coast after release
         controls.enableDamping = false;
         controls.minDistance = 6;
         controls.maxDistance = 150;
-        // The wheel (or a pinch) zooms in on what is under it, not on the middle of the view
         controls.zoomToCursor = true;
-        // The focus stays on the galactic plane (a right-drag slides along it), so zooming to a place keeps that place under the pointer
+        // Focus stays on the plane, so zoom-to-cursor keeps the place under the pointer
         controls.screenSpacePanning = false;
 
         const groups = buildWorld(getComputedStyle(host).getPropertyValue('--font-display').trim() || 'sans-serif', () => {
             if (three.current) three.current.dirty = true;
         });
         scene.add(...Object.values(groups));
-        // The clouds leave the map's scene for one of their own, drawn small and laid back over the disc
         const cloudScene = new THREE.Scene();
         cloudScene.add(groups.galaxy.getObjectByName('clouds')!);
         const clouds = cloudLayer();
@@ -760,7 +674,6 @@ export default function GalaxyScene({ places, selectedId, onSelect, view, layers
             scene.add(t.sky.box, t.sky.flat);
             t.dirty = true;
         });
-        // A drag or a scroll takes over from any camera move in progress
         controls.addEventListener('start', () => {
             const t = three.current;
             if (t) t.goal = t.camGoal = t.distGoal = null;
@@ -774,7 +687,6 @@ export default function GalaxyScene({ places, selectedId, onSelect, view, layers
             clouds.target.setSize(Math.max(1, Math.round(px.x * CLOUD_SCALE)), Math.max(1, Math.round(px.y * CLOUD_SCALE)));
             camera.aspect = w / Math.max(h, 1);
             camera.updateProjectionMatrix();
-            // Far enough to see the whole disk (more on a tall phone screen), and no farther.
             const t = three.current!;
             t.maxBase = Math.max(150, 105 / camera.aspect);
             controls.maxDistance = t.maxBase * (t.top ? FLAT : 1);
@@ -821,7 +733,7 @@ export default function GalaxyScene({ places, selectedId, onSelect, view, layers
         el.addEventListener('pointerdown', onDown);
         el.addEventListener('pointerup', onUp);
         el.addEventListener('pointermove', onMove);
-        // A place's marker sits over the canvas: the wheel on one zooms the map there all the same
+        // Markers sit over the canvas; forward their wheel events
         const onMarkerWheel = (e: WheelEvent) => {
             if (e.target === el) return;
             e.preventDefault();
@@ -832,7 +744,6 @@ export default function GalaxyScene({ places, selectedId, onSelect, view, layers
         const v = new THREE.Vector3();
         let raf = 0;
         const shown: Spot[] = [];
-        // The camera as the picture on screen was drawn from
         const drawn = { position: new THREE.Vector3(Infinity, 0, 0), turn: new THREE.Quaternion() };
         const frame = () => {
             raf = requestAnimationFrame(frame);
@@ -844,7 +755,7 @@ export default function GalaxyScene({ places, selectedId, onSelect, view, layers
                 if (camera.position.distanceTo(t.camGoal) < 0.1) t.camGoal = null;
             }
             if (t.goal) {
-                // The camera travels with its focus, so flying to a place slides the map and never turns it
+                // Camera moves with its focus, so flying slides the map without turning it
                 v.copy(controls.target);
                 controls.target.lerp(t.goal, 0.12);
                 if (!t.camGoal || t.top) camera.position.add(v.subVectors(controls.target, v));
@@ -858,7 +769,6 @@ export default function GalaxyScene({ places, selectedId, onSelect, view, layers
                 camera.position.copy(controls.target).addScaledVector(TOP_DIR, dist);
             }
             controls.update();
-            // Keep the focus inside the disk, moving the camera with it, so panning stops at the edge.
             const tg = controls.target;
             const r = Math.hypot(tg.x, tg.y);
             const cl = r > FOCUS_R ? FOCUS_R / r : 1;
@@ -873,13 +783,11 @@ export default function GalaxyScene({ places, selectedId, onSelect, view, layers
                 controls.update();
             }
             if (t.sky) {
-                // A skybox while the view can turn; the same stars laid flat when it cannot
                 t.sky.box.visible = !t.top;
                 t.sky.flat.visible = t.top;
                 t.sky.box.position.copy(camera.position);
             }
-            // The camera has not moved (by a tenth of a pixel on a large screen, measured from the last
-            // picture drawn, so slow drift still adds up) and nothing else changed: that picture and the markers over it still stand
+            // Measured from the last drawn frame, so slow drift still accumulates
             if (!t.dirty && camera.position.distanceToSquared(drawn.position) < 2.5e-8 && Math.abs(camera.quaternion.dot(drawn.turn)) > 1 - 2e-10) return;
             t.dirty = false;
             drawn.position.copy(camera.position);
@@ -927,8 +835,6 @@ export default function GalaxyScene({ places, selectedId, onSelect, view, layers
         };
     }, []);
 
-    // View lock: top-down is a straight-down camera that never turns or tilts. A drag (mouse
-    // or one finger) slides the map along the plane, as on any web map; zooming goes to the pointer.
     useEffect(() => {
         const t = three.current;
         if (!t) return;
@@ -943,7 +849,7 @@ export default function GalaxyScene({ places, selectedId, onSelect, view, layers
         controls.mouseButtons.LEFT = top ? THREE.MOUSE.PAN : THREE.MOUSE.ROTATE;
         controls.touches.ONE = top ? THREE.TOUCH.PAN : THREE.TOUCH.ROTATE;
         controls.touches.TWO = THREE.TOUCH.DOLLY_PAN;
-        // Top-down is drawn flat (no perspective): a very long lens from very far away.
+        // Near-orthographic: a very long lens from very far away
         camera.fov = top ? FLAT_FOV : 48;
         camera.updateProjectionMatrix();
         controls.minDistance = 6 * f;
@@ -951,7 +857,6 @@ export default function GalaxyScene({ places, selectedId, onSelect, view, layers
         t.camGoal = null;
         t.distGoal = null;
         if (top) {
-            // Far enough back that the whole disk fits a narrow (phone) viewport.
             const z = Math.min(t.maxBase, Math.max(dist, 30, camera.aspect < 1 ? 105 / camera.aspect : 0)) * f;
             camera.position.copy(controls.target).addScaledVector(TOP_DIR, z);
         } else if (wasTop || camera.position.z > dist * 0.95) camera.position.set(controls.target.x + dist * 0.5, controls.target.y - dist * 0.7, dist * 0.5);
@@ -965,14 +870,13 @@ export default function GalaxyScene({ places, selectedId, onSelect, view, layers
         g.galaxy.visible = layers.galaxy;
         g.terr.visible = layers.territories;
         g.rim.visible = layers.rim;
-        // The octant slabs draw their own plane grid, so the plain one steps aside.
+        // The octant slabs draw their own grid
         g.grid.visible = layers.grid && !layers.octants;
         g.octants.visible = layers.octants;
         g.ring.visible = layers.grid || layers.octants || layers.galaxy;
         g.transit.visible = layers.transit;
     }, [layers]);
 
-    // The transit layer's routes run between saved places, so they follow the places
     const stops = ROUTES.map((route) => route.stops.map((slug) => places.find((p) => p.slug === slug)?.pos.slice(0, 2).join(',') ?? '').join(';')).join('|');
     useEffect(() => {
         const routes = three.current?.groups.transit.getObjectByName('routes');
@@ -999,11 +903,9 @@ export default function GalaxyScene({ places, selectedId, onSelect, view, layers
         const t = three.current;
         const place = places.find((p) => p.id === selectedId);
         if (!t || !place) return;
-        // Wait out the double-click interval, so the marker holds still for a second click.
         const timer = setTimeout(() => {
             const now = three.current;
             if (!now) return;
-            // Top-down with the whole galaxy in view: the place is already on screen, so the map holds still
             if (now.top) {
                 const half = (now.camera.position.distanceTo(now.controls.target) / FLAT) * Math.tan((24 * Math.PI) / 180);
                 if (Math.min(half, half * now.camera.aspect) >= DISK_R * 0.9) return;
@@ -1014,7 +916,7 @@ export default function GalaxyScene({ places, selectedId, onSelect, view, layers
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [flyToken]);
 
-    // Without WebGL: the map as one top-down picture (public/galaxy/still.webp), with the places laid over it. No camera.
+    // No WebGL: public/galaxy/still.webp with the places over it
     const [box, setBox] = useState<{ w: number; h: number } | null>(null);
     useEffect(() => {
         if (!failed) return;
@@ -1051,7 +953,6 @@ export default function GalaxyScene({ places, selectedId, onSelect, view, layers
             setSpot(onAddAt && Math.hypot(x, y) <= N * S ? [x, y, 0] : null);
         }
     };
-    // With markers showing planets: the body standing for each system that has one
     const featured = useMemo(() => {
         const of = new Map<number, Body>();
         if (!layers.planets) return of;
@@ -1061,7 +962,6 @@ export default function GalaxyScene({ places, selectedId, onSelect, view, layers
         }
         return of;
     }, [places, layers.planets]);
-    // Gone once something is picked or a spot is being placed; Escape puts it away
     const showSpot = spot && onAddAt && !placing && selectedId === null;
     useEffect(() => {
         if (!showSpot) return;

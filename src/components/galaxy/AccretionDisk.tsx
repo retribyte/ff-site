@@ -2,34 +2,27 @@ import { useDiskImage } from './diskTint';
 import styles from './galaxy.module.scss';
 import { streamOutline } from './stream';
 
-/** The dark middle, as a share of the drawing's radius: the script's HOLE. */
+/** Share of the radius; must match HOLE in scripts/paint-accretion-disk.mjs. */
 const SHADOW = 0.24;
-/** The photon ring, inside the shadow. */
 const PHOTON_RING = 0.2;
 
+/** From SystemView's `spinner`: driven as a `transform` attribute on the orbit clock, never a CSS animation. */
 type Spin = { ref: (node: SVGElement | null) => void; transform: string };
 
-/** A black hole's disk at (x, y), reaching `reach` px out; its shadow and photon ring included. `tint`: the color of the star feeding it. */
-export function AccretionDisk({ x, y, reach, spin, tint }: { x: number; y: number; reach: number; /** Turns the disk on the diagram's orbit clock (`spinner` in SystemView): a `transform` attribute, never a CSS animation. */ spin?: Spin; tint?: string }) {
+/** `tint`: the color of the star feeding it. */
+export function AccretionDisk({ x, y, reach, spin, tint }: { x: number; y: number; reach: number; spin?: Spin; tint?: string }) {
     const href = useDiskImage(tint);
     return (
         <>
             <circle cx={x} cy={y} r={reach * SHADOW} fill='#000' className={styles.diskShadow} />
-            {/* Not drawn until its tint is made (`useDiskImage`), so it never shows the plain orange first */}
+            {/* Withheld until the tint is ready, so the untinted orange never flashes */}
             {href && <image {...spin} href={href} x={x - reach} y={y - reach} width={reach * 2} height={reach * 2} preserveAspectRatio='none' />}
-            {/* The ring is the disk's own light bent round the hole, so it takes the disk's color (`--ring`; the stylesheet's default is the plain disk's orange) */}
             <circle cx={x} cy={y} r={reach * PHOTON_RING} fill='none' strokeWidth={Math.max(1, reach * 0.012)} className={styles.photonRing} style={tint ? ({ '--ring': tint } as React.CSSProperties) : undefined} />
         </>
     );
 }
 
-/**
- * The stream of gas from the star feeding a black hole to its disk (`stream.ts`), in the star's
- * color, with a soft hot spot where it meets the disk's rim, then fading into the disk. Drawn for
- * where the two start; `spin` turns it with them about the point they go round (the orbit clock),
- * so its shape is never worked out again.
- * `id` names its gradients, once per diagram.
- */
+/** Shaped once for the starting positions; `spin` rotates it rather than recomputing. `id` must be unique per diagram (gradient ids). */
 export function GasStream({ id, star, starR, hole, diskR, color, spin }: { id: string; star: [number, number]; starR: number; hole: [number, number]; diskR: number; color: string; spin?: Spin }) {
     const s = streamOutline(star, starR, hole, diskR);
     if (!s) return null;
@@ -37,7 +30,7 @@ export function GasStream({ id, star, starR, hole, diskR, color, spin }: { id: s
     return (
         <g {...spin} pointerEvents='none'>
             <defs>
-                {/* Along the part inside the disk, rim to end (solid before it: the gradient pads): an approximation, since that part curves, but a short one */}
+                {/* Linear approximation of the curved inner segment; padding keeps the outer part solid */}
                 <linearGradient id={`${id}-gas`} gradientUnits='userSpaceOnUse' x1={s.enter[0]} y1={s.enter[1]} x2={s.to[0]} y2={s.to[1]}>
                     <stop offset='0' stopColor={color} stopOpacity='0.85' />
                     <stop offset='1' stopColor={color} stopOpacity='0' />

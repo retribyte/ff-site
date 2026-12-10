@@ -1,8 +1,5 @@
-// The galaxy map's frame math, regions and "no raw numbers" reference scales, and
-// the shape the map's components work with. Frame math is lifted from the "Galactic
-// Sector Grid" artifact (draft 4): 1 unit = 1 klyr, Sag A at the origin, bar along +y.
-// The key lists (STAR_TYPES, COMPOSITIONS, LANDMARK_CATEGORIES) must match ff-server's
-// src/galaxy/galaxy.validation.ts, which refuses keys it does not know.
+// Frame: 1 unit = 1 klyr, Sag A at the origin, bar along +y (from the "Galactic Sector Grid" artifact, draft 4).
+// STAR_TYPES, COMPOSITIONS and LANDMARK_CATEGORIES must match ff-server's src/galaxy/galaxy.validation.ts.
 
 import { decodeEntities } from '@/lib/html';
 import type { WikiData, WikiValue } from '@/lib/types';
@@ -13,7 +10,7 @@ export type PlaceKind = 'system' | 'landmark';
 export type BodyKind = 'star' | 'planet' | 'moon' | 'station' | 'belt' | 'barycenter';
 export type Precision = 'exact' | 'region';
 
-/** "This episode happened here." `episode` is null when that episode is gone from the archive. */
+/** `episode` is null when it is gone from the archive. */
 export interface TravelTag {
     id: number;
     creatorId: number;
@@ -24,41 +21,39 @@ export interface TravelTag {
 export interface Body {
     id: number;
     kind: BodyKind;
-    /** With no name of its own (`unnamed`): a star reads "Unnamed star", a planet or moon its designation. */
     name: string;
     unnamed?: boolean;
-    /** Planets: "this is planet N of its star", stored for one whose inner neighbours are not on the map. */
+    /** Planets: "this is planet N", for one whose inner neighbours are not on the map. */
     ordinal: number | null;
-    /** Planets: the number counted out from the star. Moons: 1 for a, 2 for b. Belts: the zone's numeral, 5 for V (inside planet 5's orbit). Stations: 0. Filled by `designate`. */
+    /** Planets: counted out from the star. Moons: 1 = a. Belts: the zone's numeral. Stations: 0. Set by `designate`. */
     num: number;
-    /** Belts sharing a zone with others: 1, 2, ... outward (Sol-IX.1). Filled by `designate`. */
+    /** Belts sharing a zone: 1, 2, ... outward (Sol-IX.1). Set by `designate`. */
     sub?: number;
-    /** A star of a system with several (A, B), or one of a pair of planets (the A of Sol-3-A). Filled by `designate`. */
+    /** Set by `designate`. */
     letter?: string;
-    /** Barycenters: the colors of the pair, heaviest first, for its icon. Filled by `designate`. */
+    /** Barycenters: heaviest first. Set by `designate`. */
     pairColors?: string[];
-    /** GU designation: Sol-3 for a planet, Sol-3a for a moon, Sol-V for a belt (Sol-6-I for a ring, Sol-IX.1 for one of a zone's belts), Sol-3.3016-02 for a station ('' until its build year is known). Filled by `designate`. */
+    /** GU designation, e.g. Sol-3, Sol-3a, Sol-V, Sol-3.3016-02. Set by `designate`. */
     gu: string;
     parentId: number | null;
     /** star: key of STAR_TYPES. barycenter: 'stars' or 'planets'. planet/moon/station: key of COMPOSITIONS. */
     type: string;
-    /** radius in km (planets, moons). Stars take theirs from the type. A barycenter's is how far out its pair reaches, set by `designate`. */
+    /** km. Stars use their type's. Barycenters: the pair's reach, set by `designate`. */
     radiusKm: number;
-    /** Stars: mass in Suns, set by a member who knows it. Null or left out: the type's usual mass (`starMass`). */
+    /** Stars: in Suns; null = the type's default (`starMass`). */
     massSun?: number | null;
-    /** AU round a star or a pair of stars, km round anything else (`unitOf`); belts: the middle of the band. 0 for the system's primary. */
+    /** AU around a star or star pair, km otherwise (`unitOf`); belts: the band's middle. */
     orbit: number;
-    /** Belts: how wide the band is, in the unit of its orbit. */
+    /** Belts: in the orbit's unit. */
     width?: number;
-    /** Stations: the GUY year it was built, and which iteration of the station it is (entered by the member). */
+    /** Stations: GUY year built. */
     builtYear?: number | null;
     iteration?: number | null;
-    /** Belts: it circles a planet or moon, so it is a ring. Filled by `designate`. */
+    /** Set by `designate`. */
     ring?: boolean;
     color?: string;
     /** ff-server-sanitized HTML: render with RichText. */
     note?: string;
-    /** The wiki's slug for the same thing. */
     slug?: string;
     wiki?: WikiInfo;
     travelogue: TravelTag[];
@@ -67,12 +62,11 @@ export interface Body {
 export interface Place {
     id: number;
     kind: PlaceKind;
-    /** A system nobody has named reads "Unnamed system" (`placeholder`). */
     name: string;
     placeholder?: boolean;
     pos: Vec3;
     precision: Precision;
-    /** Region picked with "somewhere in ...". Exact places derive theirs. */
+    /** Only for places picked as "somewhere in ..."; exact places derive theirs. */
     regionHint?: RegionKey;
     /** Landmarks: key of LANDMARK_CATEGORIES. */
     category?: string;
@@ -85,16 +79,14 @@ export interface Place {
 }
 
 // ---------- ff-server's shapes (GET /galaxy/places) ----------
-/** What the wiki says about the same slug (ff-server's cached row), ready to show. */
+/** ff-server's cached wiki row for the same slug. */
 export interface WikiInfo {
-    /** The article's title. */
     page: string;
-    /** Address of its picture, at card width. */
+    /** At card width. */
     image?: string;
-    /** The article's first paragraph. */
     intro?: string;
     faction?: string;
-    /** How many wiki articles link to it (0 until ff-server's cache refresh has counted them). */
+    /** 0 until ff-server's cache refresh has counted them. */
     links: number;
 }
 
@@ -150,7 +142,7 @@ export interface ApiPlace {
     travelogue: (TravelTag & { bodyId: number | null })[];
 }
 
-/** What `designate` needs of the place besides its bodies: the name designations fall back on when the primary has none. */
+/** The name designations fall back on when the primary has none. */
 export const systemName = (p: { name: string; placeholder?: boolean }) => (p.placeholder ? null : p.name);
 
 export function fromApi(p: ApiPlace): Place {
@@ -195,7 +187,6 @@ export function fromApi(p: ApiPlace): Place {
 }
 
 // ---------- Addresses ----------
-/** What the page's address says is open: nothing, a place picked on the galaxy, or a system's own view with perhaps a body picked. */
 export interface Address {
     placeId: number | null;
     bodyId: number | null;
@@ -206,14 +197,14 @@ export interface Address {
 const placeKey = (p: { id: number; slug?: string | null }) => p.slug ?? `system-${p.id}`;
 const bodyKey = (b: { id: number; slug?: string | null }) => b.slug ?? `body-${b.id}`;
 
-/** The address of what is open: /galaxy, /galaxy?at=rsjeno_base, /galaxy/sol or /galaxy/sol/earth. A thing with no slug goes by its number (system-22, body-51). */
+/** /galaxy, /galaxy?at=rsjeno_base, /galaxy/sol, /galaxy/sol/earth; no slug → system-22, body-51. */
 export function addressUrl(place: Place | null, body: Body | null, level: 'galaxy' | 'system'): string {
     if (!place) return '/galaxy';
     if (level === 'system' && place.kind === 'system') return `/galaxy/${placeKey(place)}${body ? `/${bodyKey(body)}` : ''}`;
     return `/galaxy?at=${placeKey(place)}`;
 }
 
-/** Reads an address back (the path after /galaxy and the `at` of its query); null when it names something that is not on the map. */
+/** null when it names something not on the map. */
 export function readAddress(path: string[], at: string | null, places: { id: number; kind: string; slug?: string | null; bodies: { id: number; slug?: string | null }[] }[]): Address | null {
     const [placePart, bodyPart, ...rest] = path;
     if (rest.length > 0) return null;
@@ -224,7 +215,6 @@ export function readAddress(path: string[], at: string | null, places: { id: num
     }
     const place = places.find((p) => placeKey(p) === placePart);
     if (!place) return null;
-    // A landmark has no view of its own: it is picked on the galaxy
     if (place.kind.toLowerCase() !== 'system') return bodyPart ? null : { placeId: place.id, bodyId: null, level: 'galaxy' };
     const body = bodyPart ? place.bodies.find((b) => bodyKey(b) === bodyPart) : null;
     if (bodyPart && !body) return null;
@@ -246,23 +236,15 @@ export function letters(n: number): string {
     return out;
 }
 
-/** A station's part of its designation, its build year and iteration: 3016-02. '' while the year is not known. */
+/** 3016-02; '' while the year is unknown. */
 export const stationMark = (b: { builtYear?: number | null; iteration?: number | null }) => (b.builtYear == null ? '' : `${b.builtYear}-${String(b.iteration ?? 1).padStart(2, '0')}`);
 
 const byOrbit = (a: Body, b: Body) => a.orbit - b.orbit || a.id - b.id;
 
-/** A star, or the barycenter of a pair of stars: what planets count out from. */
 export const isStarry = (b: Body) => b.kind === 'star' || (b.kind === 'barycenter' && b.type === 'stars');
-/** A planet, or a pair of planets: what takes a planet number. */
 export const isSlot = (b: Body) => b.kind === 'planet' || (b.kind === 'barycenter' && b.type === 'planets');
-/** The pair a barycenter is the center of: its stars (or inner pairs of stars), or its planets. */
 export const componentsOf = (bodies: Body[], b: Body) => (b.kind !== 'barycenter' ? [] : bodies.filter((k) => k.parentId === b.id && (b.type === 'stars' ? isStarry(k) : k.kind === 'planet')));
-/**
- * What goes round `parentId` (null: the system's top level), in the order the body list shows it:
- * a barycenter's own pair first (A before B), then the rest outward by orbit. A pair's stars
- * may have wider orbits round their barycenter than a planet circling both, and must still lead;
- * a companion star going round a single star is not a pair and keeps its place by orbit.
- */
+/** A barycenter's pair leads even when its orbits are wider than a planet circling both; the rest go outward by orbit. */
 export function childrenInOrder(bodies: Body[], parentId: number | null): Body[] {
     const parent = parentId == null ? undefined : bodies.find((b) => b.id === parentId);
     const pair = new Set(parent ? componentsOf(bodies, parent).map((k) => k.id) : []);
@@ -270,14 +252,7 @@ export function childrenInOrder(bodies: Body[], parentId: number | null): Body[]
         .filter((b) => b.parentId === parentId)
         .sort((a, b) => +!pair.has(a.id) - +!pair.has(b.id) || (pair.has(a.id) ? (a.letter ?? '').localeCompare(b.letter ?? '') : 0) || a.orbit - b.orbit);
 }
-/**
- * The pair zone: the two of a pair orbit inside everything else round their barycenter, and
- * everything else outside both. For a body round `parent` (or about to be), the orbits it may take
- * there, [min, max] in the orbit's unit; [0, Infinity] when no pair limits it. One of the pair stays
- * inside the first other body (a belt's inner edge), less its own reach if it is an inner pair;
- * anything else stays outside the farther of the pair (an inner pair reaching its orbit plus its
- * own farther one's), a belt by its inner edge. Kept 1% clear, so a slider end is never refused.
- */
+/** Around a barycenter, its pair orbits inside everything else. Kept 1% clear so a slider end is never refused (ff-server: `checkPairZone`). */
 export function pairZoneLimits(bodies: Body[], self: { id?: number; kind: BodyKind; type: string; width?: number | null }, parent: Body | undefined): [number, number] {
     if (parent?.kind !== 'barycenter') return [0, Infinity];
     const isMember = (k: { kind: BodyKind; type: string }) => (parent.type === 'stars' ? isStarry(k as Body) : k.kind === 'planet');
@@ -306,35 +281,17 @@ export function lumOf(bodies: Body[], b: Body): number {
     return componentsOf(bodies, b).reduce((sum, k) => sum + lumOf(bodies, k), 0);
 }
 const byMass = (bodies: Body[]) => (a: Body, b: Body) => massOf(bodies, b) - massOf(bodies, a) || a.id - b.id;
-/** What an orbit round this body is measured in. */
 export const unitOf = (bodies: Body[], b: Body): 'AU' | 'km' => {
     const parent = bodies.find((p) => p.id === b.parentId);
     return parent && isStarry(parent) ? 'AU' : 'km';
 };
 const AU_KM = 1.496e8;
 
-/**
- * Numbers a system's bodies by the designation rules (wiki/reports/astronomical-designations.md).
- * Each star and each pair of stars counts its own planets outward, never below a stored
- * `ordinal` ("planet 3" leaves 1 and 2 open inside it); a pair of planets takes one
- * planet number and its planets are lettered by mass (Sol-3-A, Sol-3-B; the pair is
- * Sol-3-AB), the same form as a pair of stars. A planet's moons are lettered a, b, c (then aa, ab). Belts and rings take no
- * slot: a belt's numeral names the owned orbit its zone sits inside (Sol-V, inside planet
- * 5), one past the last beyond them all (Sol-IX), and the belts sharing a zone are .1,
- * .2 outward (Sol-IX.1); a ring counts against its planet's moons (Sol-6-I). A station is
- * its primary, then its build year and iteration (Sol-3.3016-02, Sol.3016-02 round the
- * star). With more than one star, the stars are lettered (the primary A, its companions
- * outward, a pair's stars heaviest first) and every designation goes through its star:
- * Vortox-A-3 round A, Vortox-AB-3 round the pair. `systemName` stands in for the
- * primary's name when it has none. Sets each body's `num`, `sub`, `letter` and `gu`, the
- * name of anything unnamed, and how far a barycenter's pair reaches (`radiusKm`). Run
- * again after an orbit changes.
- */
+/** Rules: wiki/reports/astronomical-designations.md. Mutates the bodies; rerun after any orbit changes. */
 export function designate(bodies: Body[], systemName: string | null = null): Body[] {
     const root = bodies.find((b) => b.parentId === null);
     const multi = bodies.filter((b) => b.kind === 'star').length > 1;
-    // With nothing to start from (an unnamed star and no system name) nothing gets a designation: "Unnamed-1" tells
-    // nobody anything. The counting still runs, for the numbers and letters (`num`, `letter`) the lists show.
+    // "Unnamed-1" tells nobody anything, but `num` and `letter` are still needed by the lists
     const anonymous = !(root && !root.unnamed) && !systemName;
     const stem = root && !root.unnamed ? root.name : (systemName ?? '');
     const out = new Map<number, { num: number; sub?: number; letter?: string; gu: string; ring?: boolean }>();
@@ -342,7 +299,6 @@ export function designate(bodies: Body[], systemName: string | null = null): Bod
     const heaviest = byMass(bodies);
     const upper = (n: number) => letters(n).toUpperCase();
 
-    // The stars' letters, only when there are several: the primary first, then each star's companions outward and each pair's stars heaviest first
     const starLetter = new Map<number, string>();
     const visit = (b: Body) => {
         if (b.kind === 'star') starLetter.set(b.id, upper(starLetter.size + 1));
@@ -350,10 +306,8 @@ export function designate(bodies: Body[], systemName: string | null = null): Bod
     };
     if (root && multi) visit(root);
     const pairLetters = (b: Body): string => [...componentsOf(bodies, b).map((k) => (k.kind === 'star' ? (starLetter.get(k.id) ?? '') : pairLetters(k))).join('')].sort().join('');
-    /** What everything round this star or pair of stars starts with. */
     const prefix = (p: Body) => (!multi ? stem : `${stem}-${p.kind === 'star' ? starLetter.get(p.id) : pairLetters(p)}`);
 
-    /** `owned`: the parent's planets or moons, outward, with their numbers. */
     const belts = (parent: Body, parentGu: string, owned: { orbit: number; num: number }[]) => {
         const zones = new Map<number, Body[]>();
         for (const b of kids(parent, 'belt')) {
@@ -414,14 +368,12 @@ export function designate(bodies: Body[], systemName: string | null = null): Bod
         const d = { ...(out.get(b.id) ?? { num: 0, gu: '' }) };
         if (anonymous) d.gu = '';
         const reach = b.kind === 'barycenter' ? Math.max(0, ...componentsOf(bodies, b).map((k) => (b.type === 'stars' ? k.orbit * AU_KM : k.orbit + k.radiusKm))) : b.radiusKm;
-        // An unnamed body nothing designated still needs something to read
         const lead = (k: Body): Body => (k.kind === 'barycenter' ? (componentsOf(bodies, k).sort(heaviest).map(lead)[0] ?? k) : k);
         const pairColors = b.kind === 'barycenter' ? componentsOf(bodies, b).sort(heaviest).map((k) => bodyColor(lead(k))) : undefined;
         return { ...b, num: d.num, sub: d.sub, letter: d.letter, gu: d.gu, ring: d.ring, radiusKm: reach, pairColors, name: b.unnamed ? unnamed(b, d) : b.name };
     });
 }
 
-/** A body that is not on the map yet: what `wouldBe` and `wouldPair` are told about it. */
 export interface Draft {
     kind: BodyKind;
     parentId: number | null;
@@ -435,7 +387,7 @@ export interface Draft {
     iteration?: number | null;
 }
 
-// Above every real id: a new body gets the next id, so it loses ties (equal mass) to bodies already on the map
+// Above every real id, so a new body loses equal-mass ties to existing ones
 const NEW_ID = Number.MAX_SAFE_INTEGER;
 const asBody = (d: Draft, id: number): Body => ({
     id,
@@ -455,7 +407,7 @@ const asBody = (d: Draft, id: number): Body => ({
     travelogue: [],
 });
 
-/** The designation a new body would get in `place` (none yet: a brand new system with only an unnamed star). '' when it would have none. */
+/** '' when it would have none. */
 export function wouldBe(place: Place | undefined, draft: Draft): string {
     const bodies = place?.bodies ?? [asBody({ kind: 'star', parentId: null, type: 'sunlike', orbit: 0 }, NEW_ID - 1)];
     const parentId = draft.parentId ?? (place ? null : NEW_ID - 1);
@@ -463,10 +415,6 @@ export function wouldBe(place: Place | undefined, draft: Draft): string {
     return out.find((b) => b.id === NEW_ID)?.gu ?? '';
 }
 
-/**
- * What making `body` one of a pair with `companion` would designate: the companion, and
- * the body itself (the heavier of the two is A, so the body may become A or B).
- */
 export function wouldPair(place: Place, body: Body, companion: Omit<Draft, 'parentId' | 'orbit'>): { companion: string; body: string } {
     const center = asBody({ kind: 'barycenter', parentId: body.parentId, type: body.kind === 'star' ? 'stars' : 'planets', orbit: body.orbit, ordinal: body.ordinal }, NEW_ID - 1);
     center.unnamed = true;
@@ -475,7 +423,6 @@ export function wouldPair(place: Place, body: Body, companion: Omit<Draft, 'pare
     return { companion: out.find((b) => b.id === NEW_ID)?.gu ?? '', body: out.find((b) => b.id === body.id)?.gu ?? '' };
 }
 
-/** The number a planet at `orbit` round `parentId` gets among that star's other planets when it claims `ordinal`, and the lowest it could have there. */
 export function planetNumber(bodies: Body[], parentId: number | null, orbit: number, ordinal: number | null): { n: number; min: number } {
     const min = Math.max(0, ...bodies.filter((b) => b.parentId === parentId && isSlot(b) && b.orbit < orbit).map((b) => b.num)) + 1;
     return { n: Math.max(min, ordinal ?? 0), min };
@@ -502,7 +449,7 @@ export const PPK = 189 / 26.7;
 
 const rot = (x: number, y: number, a: number): [number, number] => [x * Math.cos(a) - y * Math.sin(a), x * Math.sin(a) + y * Math.cos(a)];
 
-/** The eight octants, with the Sector Grid artifact's colors. N, E, S, W sit above the plane; the Greek four sit below them. */
+/** N, E, S, W are above the plane; the Greek four below. */
 export const OCTS: { key: string; sx: number; sy: number; sz: number; color: string }[] = [
     { key: 'N', sx: -1, sy: 1, sz: 1, color: '#e8584f' },
     { key: 'E', sx: 1, sy: 1, sz: 1, color: '#4f8ff0' },
@@ -525,11 +472,7 @@ export const ANDROMEDA_DIR: [number, number] = (() => {
     return [x / n, y / n];
 })();
 
-/**
- * Outer Rim rule from the Sector Grid artifact: a sector (column i, row j, any
- * octant) is Outer Rim when it holds some of the disk and its center is at
- * least RIM_R from Sag A.
- */
+/** From the Sector Grid artifact: holds some of the disk and its center is at least RIM_R from Sag A. */
 export const rimCell = (i: number, j: number) => Math.hypot(i * S, j * S) < DISK_R && Math.hypot(i * S + S / 2, j * S + S / 2) >= RIM_R;
 export const RIM_CELLS: [number, number][] = [];
 for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) if (rimCell(i, j)) RIM_CELLS.push([i, j]);
@@ -569,11 +512,10 @@ const TERR_RGB: [RegionKey, number, number, number][] = [
 const TW = 800;
 const TH = 600;
 let terrPixels: Uint8ClampedArray | null = null;
-/** 0 = none, else index + 1 into TERR_RGB. Stray gaps inside a territory are filled from neighbours. */
+/** 0 = none, else index + 1 into TERR_RGB. */
 let terrMap: Uint8Array | null = null;
 const terrCells: Record<string, number[]> = { gu: [], ade: [], lr: [] };
 
-/** Reads the artifact's territory image so regions can be tested and sampled. */
 export function loadTerritories(): Promise<void> {
     if (terrPixels) return Promise.resolve();
     return new Promise((resolve) => {
@@ -641,22 +583,17 @@ export function regionAt(p: Vec3): RegionKey | null {
     return i < N && j < N && rimCell(i, j) ? 'rim' : null;
 }
 
-/** How far off the plane a place picked on the flat map tends to sit, in klyr: about the thin disk's scale height, more in the bulge. */
 const DISK_THICK = 0.8;
 const BULGE_THICK = 1.6;
 const BULGE_R = 6;
 
-/**
- * A height off the galactic plane for a spot picked in two dimensions (the map is placed on from above, so nobody
- * chooses one): bell-shaped round the plane, never past half a sector's height. Sol's own, for scale, is +0.066.
- */
+/** Random, since nobody picks a height on the top-down map. Sol's, for scale, is +0.066. */
 export function randomHeight(x: number, y: number): number {
     const bell = (Math.random() + Math.random() + Math.random() - 1.5) * 2;
     const z = bell * (Math.hypot(x, y) < BULGE_R ? BULGE_THICK : DISK_THICK);
     return Math.round(Math.max(-H / 2, Math.min(H / 2, z)) * 1000) / 1000;
 }
 
-/** A spot clicked on the flat map, given a height. */
 export function lifted(p: Vec3): Vec3 {
     return [p[0], p[1], randomHeight(p[0], p[1])];
 }
@@ -681,10 +618,7 @@ export function randomPointIn(region: RegionKey): Vec3 {
     return [0, 0, 0];
 }
 
-/**
- * The region a place is in: `short` (GU space) where room is tight, `full` (Galactic Union space, Outer Rim) as a
- * value of its own, `phrase` (Galactic Union space, the Outer Rim) inside a sentence.
- */
+/** `short`: GU space. `full`: Galactic Union space. `phrase`: for use mid-sentence ("the Outer Rim"). */
 export function regionLabel(place: Place, form: 'short' | 'full' | 'phrase' = 'short'): string {
     const key = place.precision === 'region' && place.regionHint ? place.regionHint : regionAt(place.pos);
     if (!key) return form === 'phrase' ? 'unclaimed space' : 'Unclaimed space';
@@ -697,41 +631,32 @@ export interface Ref {
     key: string;
     label: string;
     value: number;
-    /** On a crowded scale its name is the first to go (the tick stays): the Roche limit, a term members do not care about. */
+    /** First label dropped on a crowded scale (the tick stays). */
     minor?: boolean;
 }
 
-/**
- * A value near `value` but not on it. Without this nearly every new body would get one of the few sizes and orbits the
- * reference buttons and the defaults give. It moves on the log scale the scales are drawn on, a random 20% to 60% of
- * the way to where another reference would be the nearest one (and never more than half a factor of e), so a body
- * made "like Earth" still reads as like Earth. On a scale with no references it moves by up to a third either way.
- * Kept inside `within` (the scale's range, or the neighbours an orbit must stay between), to 3 significant figures.
- */
+/** Without this, nearly every new body would share the few sizes and orbits the reference buttons give. Stays closer to `value` than to any other reference. */
 export function vary(value: number, refs: Ref[], within: [number, number], rnd: () => number = Math.random): number {
     const ln = Math.log(Math.max(within[0], Math.min(within[1], value)));
     const at = refs.map((r) => Math.log(r.value)).sort((a, b) => a - b);
     let room: [number, number];
     if (at.length === 0) room = [0.3, 0.3];
     else {
-        // The cell of the reference nearest the value: halfway (on the log scale) to the next reference each side, an
-        // end reference mirroring its one neighbour, a lone reference reaching half a factor of e
         const i = at.reduce((best, a, k) => (Math.abs(a - ln) < Math.abs(at[best] - ln) ? k : best), 0);
         const below = i > 0 ? (at[i] - at[i - 1]) / 2 : i + 1 < at.length ? (at[i + 1] - at[i]) / 2 : 0.5;
         const above = i + 1 < at.length ? (at[i + 1] - at[i]) / 2 : below;
         room = [Math.max(0, ln - (at[i] - below)), Math.max(0, at[i] + above - ln)];
     }
-    // Inside `within`, kept a little off its edges so the result never lands on a neighbour's orbit
+    // Off the edges, so the result never lands on a neighbour's orbit
     const lo = Math.log(within[0]);
     const hi = Math.log(within[1]);
     room = [Math.min(room[0], (ln - lo) * 0.9), Math.min(room[1], (hi - ln) * 0.9)].map((r) => Math.max(0, Math.min(0.5, r))) as [number, number];
-    // Up or down at random, unless one side has (next to) no room
     const up = room[0] < 0.02 ? true : room[1] < 0.02 ? false : rnd() < 0.5;
     const by = (up ? room[1] : -room[0]) * (0.2 + 0.4 * rnd());
     return Number(Math.exp(ln + by).toPrecision(3));
 }
 
-/** Radius references, km. */
+/** km */
 export const SIZE_REFS: Ref[] = [
     { key: 'ceres', label: 'Ceres', value: 473 },
     { key: 'moon', label: 'the Moon', value: 1737 },
@@ -742,7 +667,7 @@ export const SIZE_REFS: Ref[] = [
 ];
 export const SIZE_RANGE: [number, number] = [200, 140000];
 
-/** Planet orbit references, AU. */
+/** AU */
 export const ORBIT_REFS: Ref[] = [
     { key: 'mercury', label: 'Mercury', value: 0.39 },
     { key: 'earth', label: 'Earth', value: 1 },
@@ -751,7 +676,7 @@ export const ORBIT_REFS: Ref[] = [
 ];
 export const ORBIT_RANGE: [number, number] = [0.05, 80];
 
-/** Moon and station orbit references, km from the parent. */
+/** km */
 export const MOON_ORBIT_REFS: Ref[] = [
     { key: 'iss', label: 'low orbit', value: 7000 },
     { key: 'geo', label: 'geostationary', value: 42000 },
@@ -760,7 +685,7 @@ export const MOON_ORBIT_REFS: Ref[] = [
 ];
 export const MOON_ORBIT_RANGE: [number, number] = [5000, 4000000];
 
-/** How far apart a pair of stars may be, AU, against known pairs. */
+/** AU */
 export const PAIR_STAR_REFS: Ref[] = [
     { key: 'close', label: 'a close pair', value: 0.05 },
     { key: 'mercury', label: "Mercury's orbit", value: 0.39 },
@@ -768,38 +693,36 @@ export const PAIR_STAR_REFS: Ref[] = [
     { key: 'alphacen', label: 'Alpha Centauri A and B', value: 23 },
 ];
 export const PAIR_STAR_RANGE: [number, number] = [0.01, 1000];
-/** How far apart a pair of planets may be, km. */
+/** km */
 export const PAIR_PLANET_REFS: Ref[] = [
     { key: 'pluto', label: 'Pluto and Charon', value: 19600 },
     { key: 'luna', label: 'Earth and the Moon', value: 384400 },
 ];
 export const PAIR_PLANET_RANGE: [number, number] = [2000, 5000000];
 
-/** What a belt or ring may be made of (keys of COMPOSITIONS). */
 export const BELT_TYPES = ['rocky', 'ice'];
-/** Belt widths round a star, AU. */
+/** AU */
 export const BELT_WIDTH_REFS: Ref[] = [
     { key: 'asteroid', label: 'the asteroid belt', value: 1 },
     { key: 'kuiper', label: 'the Kuiper belt', value: 20 },
 ];
 export const BELT_WIDTH_RANGE: [number, number] = [0.01, 60];
-/** Ring widths round a planet or moon, km. */
+/** km */
 export const RING_WIDTH_REFS: Ref[] = [
     { key: 'thin', label: 'a thin ring', value: 500 },
     { key: 'saturn', label: "Saturn's rings", value: 66000 },
 ];
 export const RING_WIDTH_RANGE: [number, number] = [10, 1000000];
 
-/** How near and how far a ring's middle may be from the planet or moon it circles, km. */
+/** km */
 export function ringRange(primary: { radiusKm: number }): [number, number] {
     const lo = Math.ceil(primary.radiusKm * 1.05);
     return [lo, Math.max(MOON_ORBIT_RANGE[1], lo * 100)];
 }
 
-/** The widest a belt may be at this orbit: its inner edge stays clear of what it circles (`primaryRadius` in the orbit's unit; 0 for a star, whose belts are measured in AU). */
+/** `primaryRadius` in the orbit's unit; 0 for a star. */
 export const beltWidthMax = (orbit: number, primaryRadius = 0) => Math.max(0, 2 * (orbit - primaryRadius * 1.02) * 0.98);
 
-/** A belt to start a new one from: an asteroid belt round a star, an icy ring round anything else. */
 export function beltDraft(primary: { kind: BodyKind; radiusKm: number } | undefined): { type: string; radiusKm: number; orbit: number; width: number } {
     if (!primary || primary.kind === 'star') return { type: 'rocky', radiusKm: 0, orbit: 2.7, width: 1 };
     return { type: 'ice', radiusKm: 0, orbit: Math.round(primary.radiusKm * 1.8), width: Math.round(primary.radiusKm * 1.1) };
@@ -816,49 +739,26 @@ export const STAR_TYPES: Record<string, { label: string; color: string; lum: num
     black_hole: { label: 'Black hole', color: '#17131f', lum: 0, mass: 10, px: 20 },
 };
 
-/**
- * The main-sequence types, lightest first, each with the least mass (Suns) it starts at.
- * A star of one of these is reclassified from a mass typed in, and its light follows its
- * mass. A red giant, neutron star or black hole keeps its type: only the mass moves.
- */
+/** Minimum mass in Suns. Setting a mass reclassifies only these; giants, neutron stars and black holes keep their type. */
 const MAIN_SEQUENCE: [type: string, from: number][] = [['red_dwarf', 0], ['orange', 0.5], ['sunlike', 0.85], ['white', 1.4], ['blue_giant', 3]];
 export const isMainSequence = (type: string) => MAIN_SEQUENCE.some(([t]) => t === type);
-/** The main-sequence type a star of this mass (Suns) is. */
 export const mainSequenceType = (mass: number) => MAIN_SEQUENCE.filter(([, from]) => mass >= from).pop()![0];
-/** Suns: the mass a member set, else the type's usual. */
 export const starMass = (type: string, massSun?: number | null) => massSun ?? STAR_TYPES[type]?.mass ?? 1;
-/** Suns' worth of light. A main-sequence star with a mass set shines as that mass does (about M^3.5); otherwise the type's usual. */
+/** In Suns; L ≈ M^3.5 for main-sequence stars with a mass set. */
 export const starLum = (type: string, massSun?: number | null) => (massSun != null && isMainSequence(type) ? massSun ** 3.5 : (STAR_TYPES[type]?.lum ?? 1));
-/**
- * How big a star is drawn, before the diagram's own scaling. A black hole with a mass set
- * grows with it in log steps (its horizon is in proportion to its mass, which runs over
- * twenty orders of magnitude): 8 px per tenfold from the usual 10 Suns at 20 px, between
- * 6 px (a tiny one) and 100 px, which the heaviest mass allowed (1e11 Suns) reaches.
- * Sagittarius A's 4.3 million Suns is about 65.
- */
+/** Black holes scale logarithmically, since their mass spans twenty orders of magnitude. */
 export function starDrawPx(b: { type: string; massSun?: number | null }): number {
     const px = STAR_TYPES[b.type]?.px ?? 24;
     if (b.type !== 'black_hole' || b.massSun == null) return px;
     return Math.max(6, Math.min(100, px + 8 * Math.log10(b.massSun / STAR_TYPES.black_hole.mass)));
 }
-/**
- * Whether the diagram draws a black hole with an accretion disk (`AccretionDisk.tsx`; worked out
- * here, never stored): one with a star to steal gas from (`feederOf`: an X-ray binary), or a
- * supermassive one (SUPERMASSIVE_SUNS and up), which its galaxy keeps feeding. A small black hole
- * alone has none.
- */
+/** Derived, never stored: an X-ray binary or a supermassive hole has one; a lone small hole doesn't. */
 export const SUPERMASSIVE_SUNS = 1e5;
 export function hasDisk(bodies: Body[], b: Body): boolean {
     if (b.kind !== 'star' || b.type !== 'black_hole') return false;
     return starMass(b.type, b.massSun) >= SUPERMASSIVE_SUNS || !!feederOf(bodies, b);
 }
-/**
- * The star a black hole feeds on, if any: the nearest shining one. Its pair partner (inside a
- * pair of pairs, the nearest star of the other pair), else the nearest star going round it, else
- * the star it goes round. Only the nearest feeds: in a real system only a star close enough to
- * spill gas does, and the others just orbit. The disk's outer edge takes this star's color 
- * and the diagram draws the stream of gas from it.
- */
+/** Only the nearest star feeds: pair partner, else nearest satellite star, else the star it orbits. */
 export function feederOf(bodies: Body[], b: Body): Body | undefined {
     if (b.kind !== 'star' || b.type !== 'black_hole') return undefined;
     const nearest = (ks: Body[]) => ks.filter((k) => k.kind === 'star' && k.type !== 'black_hole').sort((x, y) => x.orbit - y.orbit)[0];
@@ -870,9 +770,8 @@ export function feederOf(bodies: Body[], b: Body): Body | undefined {
     }
     return nearest(bodies.filter((k) => k.parentId === b.id)) ?? nearest(parent ? [parent] : []);
 }
-/** How far a disk reaches, in the hole's drawn radii (the layout makes room for it). */
+/** In the hole's drawn radii. */
 export const DISK_REACH = 3;
-/** What a mass typed in may be, in Suns: black holes anything, down to a tiny one. */
 export const starMassBounds = (type: string): [number, number] => (type === 'black_hole' ? [1e-9, 1e11] : [0.01, 1000]);
 
 export const COMPOSITIONS: Record<string, { label: string; color: string; density: number }> = {
@@ -884,36 +783,26 @@ export const COMPOSITIONS: Record<string, { label: string; color: string; densit
     ice: { label: 'Ice', color: '#bfe3f2', density: 0.35 },
     hell: { label: 'Hell', color: '#d4531c', density: 1.1 },
     gas: { label: 'Gas giant', color: '#d8a878', density: 0.24 },
-    // A station's hull, or a planet or moon built over (a shell): stations never show a mass, so it weighs as rock
+    // Stations never show a mass, so a hull weighs as rock
     artificial: { label: 'Artificial', color: '#9aa3b8', density: 1 },
 };
 
-/**
- * The closest a moon can orbit, in km from its planet's centre, before tides pull it
- * apart: the Roche limit for a solid body, 1.26 R (planet density / moon density)^(1/3).
- * Densities are the rough ones of COMPOSITIONS, so this is a floor, not a measurement.
- */
+/** Rigid-body Roche limit, km from centre. COMPOSITIONS densities are rough, so treat it as a floor. */
 export function rocheKm(planet: { radiusKm: number; type: string }, moonType: string): number {
     const ratio = (COMPOSITIONS[planet.type]?.density ?? 1) / (COMPOSITIONS[moonType]?.density ?? 1);
     return 1.26 * planet.radiusKm * Math.cbrt(ratio);
 }
 
-/**
- * How near and how far a moon or station may orbit this planet, km. A moon stays
- * outside its Roche limit; a station is held together by its hull, so it only has to
- * clear the surface. With no planet known, the plain reference range.
- */
+/** km. Stations ignore the Roche limit: their hull holds them together. */
 export function satelliteRange(kind: BodyKind, planet: { radiusKm: number; type: string } | undefined, type: string): [number, number] {
     if (!planet) return MOON_ORBIT_RANGE;
     const lo = Math.ceil(kind === 'moon' ? rocheKm(planet, type) : planet.radiusKm * 1.03);
     return [lo, Math.max(MOON_ORBIT_RANGE[1], lo * 100)];
 }
 
-/** The system's primary: its star, or the barycenter of its pair of stars. */
 export const primaryOf = (place: Place) => place.bodies.find((b) => b.parentId === null);
 
-/** The star that stands for the system (its marker's color, its header): the primary, or the heaviest star of the primary pair. */
-/** What a place is called: its name, or for a system whose star has none, "Lakos's system" after its first named planet. */
+/** An unnamed system is called after its first named planet: "Lakos's system". */
 export function placeTitle(place: Place): string {
     const planet = place.bodies.find((b) => b.kind === 'planet' && !b.unnamed);
     return place.placeholder && planet ? `${planet.name}'s system` : place.name;
@@ -925,24 +814,20 @@ export function starOf(place: Place): Body | undefined {
     return b;
 }
 
-/** Whether the place or anything in it has a wiki page (the map draws a system without one smaller). */
 export function onWiki(place: Place): boolean {
     return !!place.wiki || place.bodies.some((b) => b.wiki);
 }
 
-/** Whether an episode went there: a travelogue tag on the place itself or on any of its bodies. */
 export function visited(place: Place): boolean {
     return place.travelogue.length > 0 || place.bodies.some((b) => b.travelogue.length > 0);
 }
 
-/** What lights and holds a body's orbit: a star, or both stars of a pair. */
 export interface Host {
     lum: number;
     mass: number;
     hole: boolean;
 }
 
-/** The star or pair of stars a body circles, itself if it is one (a moon: its planet's). */
 export function hostOf(bodies: Body[], body: Body | undefined): Host | null {
     for (let b = body; b; b = bodies.find((p) => p.id === b!.parentId)) {
         if (isStarry(b)) {
@@ -953,7 +838,7 @@ export function hostOf(bodies: Body[], body: Body | undefined): Host | null {
     return null;
 }
 
-/** How far from its star (AU) a body is, through whatever it orbits (a moon: its planet's distance; one of a pair of planets: the pair's). */
+/** AU, through whatever it orbits. */
 export function orbitAU(bodies: Body[], body: Body): number {
     let b: Body | undefined = body;
     while (b) {
@@ -989,12 +874,10 @@ export const ZONES: { key: Zone; label: string; color: string; factor: number }[
     { key: 'frozen', label: 'Frozen', color: '#b9c6e8', factor: 15 },
 ];
 
-/** A star's type as a Host. */
 const hostFrom = (h: string | Host): Host => (typeof h === 'string' ? starHost(h) : h);
-/** A star of this type (and mass, if set) as a Host. */
 export const starHost = (type: string, massSun?: number | null): Host => ({ lum: starLum(type, massSun), mass: starMass(type, massSun), hole: type === 'black_hole' });
 
-/** Distance (AU) at which a planet gets Earth's sunlight from this star (a type) or Host. */
+/** AU at which a planet gets Earth's sunlight. */
 export const habAU = (host: string | Host) => Math.sqrt(Math.max(hostFrom(host).lum, 0.0005));
 
 export function zoneOf(au: number, host: string | Host): (typeof ZONES)[number] {
@@ -1014,12 +897,12 @@ export function gravityG(body: Body): number {
     return (body.radiusKm / 6371) * (COMPOSITIONS[body.type]?.density ?? 1);
 }
 
-/** Mass in Earth masses, from size and what it is made of. */
+/** Earth masses. */
 export function massEarths(body: Body): number {
     return (COMPOSITIONS[body.type]?.density ?? 1) * (body.radiusKm / 6371) ** 3;
 }
 
-/** A rough 0 to 100 "could people live here" score. Moons take their planet's orbit. */
+/** Rough 0–100. */
 export function habitability(place: Place, body: Body): number | null {
     const host = hostOf(place.bodies, body);
     if (!host || host.hole || body.kind === 'star' || body.kind === 'belt' || body.kind === 'barycenter') return null;
@@ -1040,5 +923,4 @@ export function bodyColor(b: Body): string {
     return COMPOSITIONS[b.type]?.color ?? '#9aa3b8';
 }
 
-/** A Gaia world's land: the body's own color when it has one, else green. */
 export const landColor = (b: Body) => b.color ?? 'rgba(92, 168, 74, 0.9)';

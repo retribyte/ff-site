@@ -48,7 +48,6 @@ describe('searchHits', () => {
 });
 
 describe('regionHits', () => {
-    // GU space as it stood when the chip listed only systems: Sagittarius A first, then systems named for their planets
     const sagA = place('Sagittarius A', [body('star', 'Sagittarius A', { type: 'black_hole' }), body('station', 'RSJENO base')], { wiki: wiki(7) });
     const araia = place('Araia', [body('star', 'Araia', { type: 'sunlike' }), body('planet', 'Domoleáin', { wiki: wiki(0) })]);
     const silord = place('Silord', [body('star', 'Silord', { type: 'sunlike' }), body('planet', 'Barbona', { wiki: wiki(7) })]);

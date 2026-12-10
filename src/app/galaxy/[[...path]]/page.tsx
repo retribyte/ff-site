@@ -7,9 +7,7 @@ import MapApp from '@/components/galaxy/MapApp';
 import { readAddress } from '@/components/galaxy/data';
 import type { ApiPlace } from '@/components/galaxy/data';
 
-// /galaxy is the map; /galaxy?at=<place> has that place picked; /galaxy/<system> is
-// that system's own view and /galaxy/<system>/<body> has one of its bodies picked.
-// The map itself changes the address as it is used (see `addressUrl` in data.ts).
+// Routes: see `addressUrl` in data.ts.
 interface Props {
     params: Promise<{ path?: string[] }>;
     searchParams: Promise<{ at?: string | string[] }>;
@@ -47,7 +45,6 @@ export default async function GalaxyPage(props: Props) {
             </main>
         );
     }
-    // An address that names nothing on the map
     if (!found.address) notFound();
     return <MapApp places={found.places} start={found.address} />;
 }

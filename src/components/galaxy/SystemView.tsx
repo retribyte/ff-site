@@ -1,8 +1,5 @@
 'use client';
 
-// The full-screen view of one system: floating panels (bodies, telemetry for the
-// selection, travelogue) over a diagram of the whole system, after Space Builder's
-// system console.
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
@@ -19,70 +16,58 @@ import styles from './galaxy.module.scss';
 const cx = (...names: (string | false | null | undefined)[]) => names.filter(Boolean).join(' ');
 
 // ---------- Diagram ----------
-// Not to scale, but sizes and distances keep their order of magnitude: both go
-// through a logarithm, as Space Builder's diagram did.
+// Not to scale: sizes and distances go through a logarithm so orders of magnitude survive.
 const LOG_SIZE = 1 / Math.log(1.25);
 const bodyPx = (b: Body) => Math.max(b.kind === 'planet' ? 4 : 2.2, Math.min(26, Math.log(Math.max(b.radiusKm, 1) / 1000) * LOG_SIZE));
 const MOON_GAP = 11;
-/** Spacing of the rings drawn round one planet of a pair (its own moons, rings and stations), which travel with it. */
 const PART_GAP = 4;
-/** Spacing of the orbits drawn round a companion star (its planets, belts and stations). */
 const SAT_GAP = 13;
-/** A companion star is drawn this much smaller than the primary would be. */
 const COMPANION_SCALE = 0.75;
-/** Seconds the stars of a pair take to go round each other in the drawing (a pair of planets: half). */
+/** Seconds; a pair of planets takes half. */
 const PAIR_SECONDS = 24;
-/** The most of the gap to the nearest neighbouring ring that a planet's disc may take up. */
 const PLANET_FILL = 0.85;
-/** Room an open planet number's ring takes on each side. */
 const GAP_REACH = 11;
-/** Room a belt round the star takes on each side; its band is drawn no wider than twice this. */
+/** The band is drawn no wider than twice this. */
 const BELT_REACH = 14;
-/** The lanes of dots a belt is drawn as: where across the band and how far apart the dots. They hold still: only planets, moons and stations travel. */
+/** Belts hold still; only planets, moons and stations travel. */
 const BELT_LANES = [
     { at: -0.3, gap: 9 },
     { at: 0, gap: 13 },
     { at: 0.3, gap: 7 },
 ];
 
-/** How far the temperate band's edges fade, and how far the star's glow reaches past its disc. */
 const HAB_SOFT = 10;
 const HAB_COLOR = '#6fd18a';
-/** How long a black hole's disk takes to turn once, on the orbit clock (one unit is 5 seconds while moving): a minute. */
+/** Orbit-clock units (5 s each): a minute. */
 const DISK_SECONDS = 12;
 const STAR_GLOW = 30;
 
-/** How many times a second the bodies step along their orbits. */
 const ORBIT_FPS = 15;
 
-/** How far on screen, in pixels, a body must have moved since its last write before it is written again: a smaller step
- *  cannot be seen, yet every write makes the browser paint the diagram again. The far planets, whose years are long,
- *  go many ticks without one. */
+/** Every write repaints the diagram, so skip moves too small to see. */
 const MIN_STEP_PX = 0.5;
 
-/** How long after the last zoom step the orbits start moving again, in milliseconds. */
+/** ms */
 const ZOOM_REST_MS = 300;
 
-/** At this width or under (a phone, the same breakpoint as the stylesheet's) the diagram is drawn in line: see `inline` in `SystemDiagram`. */
+/** Must match the stylesheet's phone breakpoint. */
 const INLINE_MAX_W = 760;
-/** How much of the view the phone's open sheet may cover (`.sysPanels`'s max-height in galaxy.module.scss): the sheet starts open only when the drawing clears that. */
+/** Must match `.sysPanels`'s max-height in galaxy.module.scss. */
 const SHEET_SHARE = 0.55;
 
 const MAX_ZOOM = 6;
-/** Seconds the drawing takes over one year of a planet a year of 365 days out; other years go by the square root. */
+/** Other years scale by the square root, so far planets still visibly move. */
 const YEAR_SECONDS = 40;
-/** Seconds a moon as far out as Luna takes to go round. */
 const MONTH_SECONDS = 8;
 
 type Point = [number, number];
 const translateTo = ([x, y]: Point) => `translate(${x.toFixed(2)} ${y.toFixed(2)})`;
-/** A turn of `a` radians about (cx, cy), as an SVG transform attribute. */
 const rotateAbout = (a: number, cx: number, cy: number) => `rotate(${((a * 180) / Math.PI).toFixed(2)} ${cx.toFixed(2)} ${cy.toFixed(2)})`;
 
-function SystemDiagram({ place, selBodyId, onSelect, onEdit, onAdd, onBack, onFits, moving, onMoving }: { place: Place; selBodyId: number | null; onSelect: (id: number | null) => void; onEdit: (id: number) => void; onAdd?: (slot?: PlanetSlot) => void; /** Back to the galaxy. */ onBack: () => void; /** In line: whether the whole drawing clears the open sheet, reported whenever that changes. */ onFits: (fits: boolean) => void; /** Bodies travel round their orbits. */ moving: boolean; onMoving: (on: boolean) => void }) {
+function SystemDiagram({ place, selBodyId, onSelect, onEdit, onAdd, onBack, onFits, moving, onMoving }: { place: Place; selBodyId: number | null; onSelect: (id: number | null) => void; onEdit: (id: number) => void; onAdd?: (slot?: PlanetSlot) => void; onBack: () => void; /** Inline layout: whether the drawing clears the open sheet. */ onFits: (fits: boolean) => void; moving: boolean; onMoving: (on: boolean) => void }) {
     const hostRef = useRef<HTMLDivElement>(null);
     const svgRef = useRef<SVGSVGElement>(null);
-    // `measured`: false until the first real size is in, so nothing is decided from the placeholder size
+    // So nothing is decided from the placeholder size
     const [box, setBox] = useState({ w: 1000, h: 700, measured: false });
     useEffect(() => {
         const host = hostRef.current!;
@@ -91,15 +76,11 @@ function SystemDiagram({ place, selBodyId, onSelect, onEdit, onAdd, onBack, onFi
         return () => ro.disconnect();
     }, []);
 
-    // Zoom and slide: the drawing scaled by `k` with its corner at (x, y); never smaller than the view nor off it
     const [cam, setCam] = useState({ k: 1, x: 0, y: 0 });
-    // When the zoom last changed: the orbits hold still during a zoom and for a moment after (`ZOOM_REST_MS`),
-    // so the browser has only the zoom's own redraws to do
+    // Orbits pause during and just after a zoom so the browser only has the zoom's redraws to do
     const zoomedAt = useRef(0);
     const boxRef = useRef(box);
-    // Phones: the star sits at the top edge and only the half of the system under it is drawn, the planets in one line
-    // straight down from it and their moons in a line beside them. Nothing travels and nothing zooms: with the whole
-    // height for the orbits, the drawing is already several times the size the full circles would get.
+    // Phones: a static half-system laid out in lines down from the star, several times larger than full circles would fit
     const inline = box.w <= INLINE_MAX_W;
     const inlineRef = useRef(inline);
     useEffect(() => {
@@ -110,7 +91,6 @@ function SystemDiagram({ place, selBodyId, onSelect, onEdit, onAdd, onBack, onFi
         const k = Math.max(1, Math.min(MAX_ZOOM, c.k));
         return { k, x: Math.min(0, Math.max(b.w * (1 - k), c.x)), y: Math.min(0, Math.max(b.h * (1 - k), c.y)) };
     };
-    /** Zooms by `factor`, keeping the point (px, py) of the view where it is, then slides by (dx, dy). */
     const zoomAt = (px: number, py: number, factor: number, dx = 0, dy = 0) => {
         if (factor !== 1) zoomedAt.current = performance.now();
         setCam((c) => {
@@ -121,9 +101,7 @@ function SystemDiagram({ place, selBodyId, onSelect, onEdit, onAdd, onBack, onFi
     };
     useEffect(() => {
         const svg = svgRef.current!;
-        // Not passive: the wheel zooms the diagram, it must not scroll the page. A fast wheel or a touchpad sends
-        // many events between two frames; they are gathered into one zoom step per frame, because every step
-        // makes the browser draw the whole diagram again at a new size.
+        // Not passive, so it can stop page scroll. Coalesced to one step per frame: each step redraws the whole diagram.
         let pending: { px: number; py: number; factor: number } | null = null;
         let raf = 0;
         const onWheel = (e: WheelEvent) => {
@@ -155,7 +133,6 @@ function SystemDiagram({ place, selBodyId, onSelect, onEdit, onAdd, onBack, onFi
             svg.removeEventListener('wheel', onWheel);
         };
     }, []);
-    // A drag slides the zoomed drawing; two fingers pinch it
     const pointers = useRef(new Map<number, { x: number; y: number }>());
     const dragged = useRef(false);
     const onPointerDown = (e: React.PointerEvent<SVGSVGElement>) => {
@@ -179,24 +156,19 @@ function SystemDiagram({ place, selBodyId, onSelect, onEdit, onAdd, onBack, onFi
         zoomAt((e.clientX + o.x) / 2 - r.left, (e.clientY + o.y) / 2 - r.top, before > 0 ? after / before : 1, dx / 2, dy / 2);
     };
     const onPointerUp = (e: React.PointerEvent<SVGSVGElement>) => void pointers.current.delete(e.pointerId);
-    // A click that ends a slide selects nothing
     const onClickCapture = (e: React.MouseEvent) => {
         if (!dragged.current) return;
         dragged.current = false;
         e.stopPropagation();
     };
 
-    // The orbits' clock, in seconds; it only runs while the bodies are moving, so a pause leaves them where they are.
-    // It is not state: each tick writes the moving parts' `transform` attribute straight to the page (`movers`), so
-    // React does not draw the diagram again sixty times a second. Plain SVG attributes on purpose: with CSS
-    // transforms and `will-change` the browser makes each moving part a layer, as large as what it holds times the
-    // zoom and drawn again at every zoom step; that ran LibreWolf to 28 GB and froze the machine (2026-11-16).
+    // Not state: ticks write `transform` attributes directly, bypassing React. Plain SVG attributes, not CSS transforms:
+    // `will-change` layers scale with zoom and once ran the browser to 28 GB.
     const clock = useRef(0);
-    // `last` is where the part was last written, so a tick can skip a part that has not moved far enough to see (`MIN_STEP_PX`)
     const movers = useRef(new Map<string, { node: SVGGElement | SVGCircleElement; at: (time: number) => Point; last: Point }>());
-    /** The zoom the diagram was last drawn at: a step of one unit of the drawing is this many pixels on screen. */
+    /** Screen pixels per drawing unit. */
     const zoomRef = useRef(1);
-    /** Marks a part that travels: `at` gives where it is (relative to what carries it) at a time on the clock. Spread onto the element. */
+    /** Spread onto the element. `at` is relative to what carries it. */
     const mover = (key: string, at: (time: number) => Point) => {
         const here = at(clock.current);
         return {
@@ -207,9 +179,8 @@ function SystemDiagram({ place, selBodyId, onSelect, onEdit, onAdd, onBack, onFi
             transform: translateTo(here),
         };
     };
-    // Parts that turn in place (a black hole's disk), on the same clock: `turn` is where each was last written, in radians
     const spinners = useRef(new Map<string, { node: SVGElement; cx: number; cy: number; reach: number; seconds: number; turn: number }>());
-    /** Marks a part that turns about (cx, cy) once in `seconds` of the clock; `reach` is how far out it is drawn. Spread onto the element. */
+    /** Spread onto the element. `reach` sets when a turn is big enough to see. */
     const spinner = (key: string, cx: number, cy: number, reach: number, seconds: number) => {
         const turn = turned(clock.current, seconds);
         return {
@@ -225,7 +196,7 @@ function SystemDiagram({ place, selBodyId, onSelect, onEdit, onAdd, onBack, onFi
         let last = performance.now();
         let raf = requestAnimationFrame(function step(now) {
             raf = requestAnimationFrame(step);
-            // Every move paints the diagram again, so the bodies step a few times a second, not at the screen's rate
+            // A few steps a second, not the screen's rate: every move repaints
             if (now - last < 1000 / ORBIT_FPS) return;
             if (now - zoomedAt.current < ZOOM_REST_MS) {
                 last = now;
@@ -242,7 +213,6 @@ function SystemDiagram({ place, selBodyId, onSelect, onEdit, onAdd, onBack, onFi
             }
             for (const s of spinners.current.values()) {
                 const turn = turned(clock.current, s.seconds);
-                // Skipped until its rim has moved far enough to see, as the movers are
                 if (Math.abs(turn - s.turn) * s.reach < minStep) continue;
                 s.turn = turn;
                 s.node.setAttribute('transform', rotateAbout(turn, s.cx, s.cy));
@@ -251,58 +221,45 @@ function SystemDiagram({ place, selBodyId, onSelect, onEdit, onAdd, onBack, onFi
         return () => cancelAnimationFrame(raf);
     }, [moving, inline]);
 
-    // The primary at the center: a star, or a pair of stars going round their barycenter (`core`)
     const root = primaryOf(place);
     const star = root?.kind === 'star' ? root : undefined;
     const host = hostOf(place.bodies, root);
     const core = root?.kind === 'barycenter' ? componentsOf(place.bodies, root) : [];
     const kidsOf = (id: number) => place.bodies.filter((b) => b.parentId === id).sort((x, y) => x.orbit - y.orbit);
     const rootKids = root ? kidsOf(root.id) : [];
-    // What circles the primary, drawn as rings: its planets and pairs of planets (numbered), its belts, and its companion stars (or pairs of them)
     const planets = rootKids.filter(isSlot);
     const starBelts = rootKids.filter((b) => b.kind === 'belt');
     const companions = rootKids.filter((b) => isStarry(b) && !core.includes(b));
     const { w: W, h: Hh } = box;
-    // Fitted again here, in case the window shrank since the last zoom
+    // Refit in case the window shrank since the last zoom
     const view = inline ? { k: 1, x: 0, y: 0 } : fit(cam, box);
     useEffect(() => {
         zoomRef.current = view.k;
     });
-    // On a wide screen the panels cover the left edge, so the star sits right of center.
+    // The panels cover the left edge on wide screens
     const inset = W > 900 ? 400 : 0;
     const c = { x: inset + (W - inset) / 2, y: inline ? 0 : Hh / 2 };
-    // A black hole with a disk takes the room its disk reaches (`DISK_REACH`), not just its shadow
     const typePx = (b: Body | undefined) => {
         return (b ? starDrawPx(b) : 24) * 1.25 * (b && hasDisk(place.bodies, b) ? DISK_REACH : 1);
     };
-    // A pair at the center: its stars a little smaller, going round on a circle as wide as the larger of them
     const coreR = core.length ? Math.max(...core.map((k) => (k.kind === 'star' ? typePx(k) * 0.8 : 12))) + 4 : 0;
     const starPx = core.length ? coreR + Math.max(...core.map((k) => (k.kind === 'star' ? typePx(k) * 0.8 : 12))) : typePx(star);
-    // In line, the orbits have the height down to the legend and the folded sheet
     const maxR = inline ? Hh - 120 : Math.min(W - inset, Hh) / 2 - 40;
-    /**
-     * A planet's, or a pair of planets', drawing. A pair's planets go round its center on `pairR`, each carrying its
-     * own moons, rings and stations in small rings round its disc; only what circles both is ringed round the center.
-     */
     const slotParts = (p: Body, pr?: number) => {
         const pair = p.kind === 'barycenter' ? componentsOf(place.bodies, p).sort((a, b) => b.radiusKm - a.radiusKm) : [];
         const kids = pair.length ? kidsOf(p.id).filter((k) => !pair.includes(k)) : kidsOf(p.id);
         const discPx = pair.length ? Math.max(...pair.map(bodyPx)) : bodyPx(p);
         const partPx = (k: Body) => Math.max(2.5, Math.min(bodyPx(k), pr ?? discPx));
-        // How far out one planet of the pair reaches with its own rings
         const extent = (k: Body) => partPx(k) + kidsOf(k.id).length * PART_GAP;
         const widest = pair.length ? Math.max(...pair.map(extent)) : 0;
-        // The two never overlap, rings and all; the pair's own rings start outside both
         const pairR = pair.length ? widest + 1.5 : 0;
         const inner = pair.length ? pairR + widest : (pr ?? discPx);
         return { pair, kids, discPx, partPx, pairR, inner };
     };
-    // How much room a planet needs around its own center (its moons' rings included); a pair, both planets with their rings.
     const reach = (p: Body) => {
         const { kids, inner } = slotParts(p);
         return inner + kids.length * MOON_GAP + 6;
     };
-    /** A companion star's drawing: how big, and the orbits drawn round it (a pair of stars: its stars are drawn, not ringed). */
     const companionParts = (b: Body) => {
         const pair = componentsOf(place.bodies, b);
         const px = b.kind === 'star' ? typePx(b) * COMPANION_SCALE : Math.max(...pair.map((k) => typePx(k) * COMPANION_SCALE * 0.7), 8) * 1.8;
@@ -313,20 +270,17 @@ function SystemDiagram({ place, selBodyId, onSelect, onEdit, onAdd, onBack, onFi
         return px + sats.length * SAT_GAP + 8;
     };
     const base = starPx + 14;
-    // In line the name goes left of the star, unless a big star (a black hole's disk) leaves it no room there: then under it, as on wide screens
+    // A black hole's disk can leave no room on the left
     const besideStar = inline && c.x - starPx - 12 > 90;
     const room = maxR - base - (onAdd ? 34 : 0);
     const farthest = Math.log(Math.max(1, ...planets.map((p) => p.orbit), ...starBelts.map((b) => b.orbit), ...companions.map((b) => b.orbit)) + 1);
     const k = Math.min(150, room / Math.max(farthest, 0.2));
-    // Every ring from the star outward: the planets, the star's belts and, for whoever
-    // may add, the open numbers inside a planet that is "planet N" (spread evenly, in
-    // log distance, between its neighbours).
+    // Open planet numbers (members who may add) are spread evenly in log distance between neighbours
     const rings: { planet?: Body; belt?: Body; companion?: Body; index: number; n: number; orbit: number; between?: [number, number]; reach: number; r: number; px: number }[] = [];
     planets.forEach((p, i) => {
         const before = planets[i - 1];
         const gaps = onAdd ? p.num - (before?.num ?? 0) - 1 : 0;
         const from = before?.orbit ?? p.orbit / 2 ** (gaps + 1);
-        // Each open number also carries the orbits either side of it, which a new planet there must stay between
         const at = (g: number) => from * (p.orbit / from) ** (g / (gaps + 1));
         for (let g = 1; g <= gaps; g++) rings.push({ index: i, n: (before?.num ?? 0) + g, orbit: at(g), between: [at(g - 1), at(g + 1)], reach: GAP_REACH, r: 0, px: 0 });
         rings.push({ planet: p, index: i, n: p.num, orbit: p.orbit, reach: reach(p), r: 0, px: slotParts(p).discPx });
@@ -334,7 +288,7 @@ function SystemDiagram({ place, selBodyId, onSelect, onEdit, onAdd, onBack, onFi
     for (const b of starBelts) rings.push({ belt: b, index: -1, n: b.num, orbit: b.orbit, reach: BELT_REACH, r: 0, px: 0 });
     companions.forEach((b, i) => rings.push({ companion: b, index: i, n: 0, orbit: b.orbit, reach: companionReach(b), r: 0, px: companionParts(b).px }));
     rings.sort((a, b) => a.orbit - b.orbit);
-    // Log distance, then pushed outward wherever two rings would overlap.
+    // Pushed outward wherever two rings would overlap
     rings.forEach((ring, i) => {
         const want = base + Math.log(ring.orbit + 1) * k;
         ring.r = Math.max(want, i === 0 ? base + ring.reach : rings[i - 1].r + rings[i - 1].reach + ring.reach);
@@ -342,24 +296,19 @@ function SystemDiagram({ place, selBodyId, onSelect, onEdit, onAdd, onBack, onFi
     const last = rings[rings.length - 1];
     const over = Math.max(1, last ? (last.r - base) / Math.max(room, 1) : 0);
     for (const ring of rings) ring.r = base + (ring.r - base) / over;
-    // Squeezed rings (a small screen) sit closer than a big planet is wide: no planet's disc may reach the ring on either side of its own (or the star); a companion star keeps its size
+    // On small screens rings sit closer than a big planet is wide; shrink discs to fit (companion stars keep their size)
     rings.forEach((ring, i) => {
         if (ring.companion) return;
         const gap = Math.min(ring.r - (rings[i - 1]?.r ?? starPx), (rings[i + 1]?.r ?? Infinity) - ring.r);
         ring.px = Math.max(2.5, Math.min(ring.px, gap * PLANET_FILL));
     });
     const addR = last ? Math.min(maxR, last.r + last.reach / over + 28) : base + 60;
-    // In line the star sits on the top edge and only the lower half shows. A system with nothing round its primary yet
-    // (Sagittarius A) is moved down instead, so its star, the star's outline and the "+ add a planet" ring show whole.
-    // That ring is always the same distance out from the star's edge (`base + 60`), so this follows from the star's
-    // size alone (signed out there is no ring: the star and its glow)
+    // An empty system (Sagittarius A) moves down so its star and the "+ add a planet" ring show whole
     if (inline && rings.length === 0) c.y = (onAdd ? addR : starPx + STAR_GLOW) + 16;
-    // In line: does the whole drawing (its "+ add a planet" label included) clear the top of the open sheet?
     const fits = !inline || c.y + (onAdd ? addR + 22 : last ? last.r + last.reach / over : base + 40) <= Hh * (1 - SHEET_SHARE);
     useEffect(() => {
         if (box.measured) onFits(fits);
     }, [box.measured, fits, onFits]);
-    // Where a distance from the star falls in the drawing: along the rings' own spacing, then on outward.
     const auToPx = (au: number) => {
         const at = Math.log(au + 1);
         let [l0, r0] = [0, base];
@@ -370,33 +319,27 @@ function SystemDiagram({ place, selBodyId, onSelect, onEdit, onAdd, onBack, onFi
         }
         return r0 + ((at - l0) * k) / over;
     };
-    // The temperate band (the same bounds as zoneOf)
+    // Same bounds as zoneOf
     const hab = host && !host.hole ? [auToPx(habAU(host) * 0.9), auToPx(habAU(host) * 1.6)] : null;
-    // What the open planet numbers are called: the primary's designation (Vortox-A, Vortox-AB) or name
     const stem = root?.gu || (root && !root.unnamed ? root.name : (systemName(place) ?? ''));
-    /** An open slot's name: Sol-2, or "planet 2" in a system with nothing to designate from. */
     const slotName = (n: number) => (stem ? `${stem}-${n}` : `planet ${n}`);
-    // Spread around the star by the golden angle, starting somewhere that differs per system.
+    // Golden angle, offset per system
     const angle = (id: number, index: number) => (((id * 137) % 360) * Math.PI) / 180 + index * 2.39996;
-    // Where each is now: counterclockwise, the nearer the faster (Kepler's periods, with the square root taken so the far ones still move)
+    // Square root of Kepler's periods, so the far ones still move
     const turned = (time: number, seconds: number) => (-time * 2 * Math.PI) / seconds;
-    /** Where a part going round (cx, cy) at radius r, once in `seconds`, starting from `from`, is at a time. */
     const round = (cx: number, cy: number, r: number, from: number, seconds: number) => (time: number): Point => {
         const a = from + turned(time, seconds);
         return [cx + r * Math.cos(a), cy + r * Math.sin(a)];
     };
-    /** In line: where a part at radius r from (cx, cy) holds still, along the angle `a` (straight down for planets, sideways for moons). */
     const held = (cx: number, cy: number, r: number, a: number) => (): Point => [cx + r * Math.cos(a), cy + r * Math.sin(a)];
     const planetYear = (index: number) => YEAR_SECONDS * Math.sqrt(yearDays(planets[index].orbit, host ?? 'sunlike') / 365.25);
     const companionYear = (b: Body) => YEAR_SECONDS * Math.sqrt(yearDays(b.orbit, host ?? 'sunlike') / 365.25);
-    /** Something round a companion star (`at`, in AU, round a star of light `lum`): a few seconds for the nearest, the far ones slower. */
+    /** `at` in AU. */
     const satYear = (b: Body, j: number) => Math.max(6, Math.min(40, 6 + j * 4 + Math.sqrt(b.orbit) * 4));
-    /** The color a black hole's disk takes: the star feeding it (`feederOf`), if any. */
     const tintOf = (b: Body) => {
         const f = feederOf(place.bodies, b);
         return f ? bodyColor(f) : undefined;
     };
-    /** The black hole in `members` fed by another of them, with its feeder; the gas stream is drawn between those two only. */
     const fedWithin = (members: Body[]) => {
         for (const hole of members) {
             const f = hasDisk(place.bodies, hole) ? feederOf(place.bodies, hole) : undefined;
@@ -405,10 +348,6 @@ function SystemDiagram({ place, selBodyId, onSelect, onEdit, onAdd, onBack, onFi
         }
         return null;
     };
-    /**
-     * The gas stream inside a pair whose `members` go round (cx, cy) on radius `rr`, member j at angle `at(j)` when the clock
-     * starts (`still(j)` when drawn in line) and drawn `sizeOf` across: drawn once, turned with them (`stream.ts`).
-     */
     const pairStream = (members: Body[], cx0: number, cy0: number, rr: number, at: (j: number) => number, still: (j: number) => number, sizeOf: (k: Body) => number, seconds: number) => {
         const fed = fedWithin(members);
         if (!fed) return null;
@@ -422,7 +361,6 @@ function SystemDiagram({ place, selBodyId, onSelect, onEdit, onAdd, onBack, onFi
             <GasStream key={`stream${hole.id}`} id={`galaxy-stream-${hole.id}`} star={pos(feeder)} starR={sizeOf(feeder)} hole={pos(hole)} diskR={sizeOf(hole)} color={bodyColor(feeder)} spin={inline ? undefined : spinner(`stream${hole.id}`, cx0, cy0, rr, seconds)} />
         );
     };
-    /** The gas stream between the primary star and companion star `b` (orbit radius `r`, drawn `px` across), when one of them is a black hole fed by the other. */
     const orbitStream = (b: Body, r: number, i: number, px: number) => {
         if (!star || b.kind !== 'star') return null;
         const a = inline ? Math.PI / 2 : angle(place.id, i + 50);
@@ -443,7 +381,7 @@ function SystemDiagram({ place, selBodyId, onSelect, onEdit, onAdd, onBack, onFi
             />
         );
     };
-    /** A star's disc and glow at (x, y): `glowId` is an objectBoundingBox gradient, so it fits wherever the disc is carried. */
+    /** `glowId` is an objectBoundingBox gradient, so it fits wherever the disc is carried. */
     const starDisc = (b: Body, x: number, y: number, px: number, glowId: string) => {
         if (hasDisk(place.bodies, b)) return <AccretionDisk x={x} y={y} reach={px} tint={tintOf(b)} spin={spinner(`disk${b.id}`, x, y, px, DISK_SECONDS)} />;
         return (
@@ -454,7 +392,6 @@ function SystemDiagram({ place, selBodyId, onSelect, onEdit, onAdd, onBack, onFi
         </>
         );
     };
-    /** One partner of a pair, carried round the pair's center: selectable on its own, ringed only when it is the one pointed at or picked. */
     const partner = (k: Body, carry: { ref: (node: SVGGElement | SVGCircleElement | null) => void; transform: string }, drawn: React.ReactNode) => (
         <g key={k.id} className={styles.mover} {...carry}>
             <g className={cx(styles.part, selBodyId === k.id && styles.orbSelected)} onClick={(e) => (e.stopPropagation(), onSelect(k.id))} onDoubleClick={(e) => (e.stopPropagation(), onEdit(k.id))}>
@@ -462,7 +399,6 @@ function SystemDiagram({ place, selBodyId, onSelect, onEdit, onAdd, onBack, onFi
             </g>
         </g>
     );
-    // Every star drawn away from the center gets a glow of its own color
     const glowStars = [...core, ...companions].flatMap((b) => (b.kind === 'star' ? [b] : componentsOf(place.bodies, b).filter((k) => k.kind === 'star')));
     const moonMonth = (m: Body) => Math.max(3, Math.min(24, MONTH_SECONDS * Math.sqrt(m.orbit / 384400)));
 
@@ -488,7 +424,7 @@ function SystemDiagram({ place, selBodyId, onSelect, onEdit, onAdd, onBack, onFi
             >
               <g transform={`translate(${view.x} ${view.y}) scale(${view.k})`}>
                 <defs>
-                    {/* Soft edges by gradient, not by a blur filter: a filter is worked out again on every frame the orbits move, over an area that grows with the zoom */}
+                    {/* Gradients, not blur filters: a filter is recomputed every frame over an area that grows with zoom */}
                     {hab && (
                         <radialGradient id='galaxy-hab-zone' gradientUnits='userSpaceOnUse' cx={c.x} cy={c.y} r={hab[1] + HAB_SOFT}>
                             <stop offset={Math.max(0, hab[0] - HAB_SOFT) / (hab[1] + HAB_SOFT)} stopColor={HAB_COLOR} stopOpacity='0' />
@@ -532,9 +468,7 @@ function SystemDiagram({ place, selBodyId, onSelect, onEdit, onAdd, onBack, onFi
                     </g>
                 )}
                 {root && core.length > 0 && (
-                    // A pair of stars at the center: the barycenter's mark, and its stars going round it opposite each other
                     <g className={cx(styles.orb, selBodyId === root.id && styles.orbSelected)} onClick={(e) => (e.stopPropagation(), onSelect(root.id))} onDoubleClick={() => onEdit(root.id)}>
-                        {/* One ring round the whole pair (and the pair's hit area), then the path the stars share and the barycenter's mark */}
                         <circle cx={c.x} cy={c.y} r={starPx + 6} className={styles.pairRing} />
                         <circle cx={c.x} cy={c.y} r={coreR} className={styles.orbitLine} style={{ pointerEvents: 'none' }} />
                         <path d={`M${c.x - 4} ${c.y}h8M${c.x} ${c.y - 4}v8`} stroke='currentColor' strokeWidth='1.2' opacity='0.6' pointerEvents='none' />
@@ -568,7 +502,6 @@ function SystemDiagram({ place, selBodyId, onSelect, onEdit, onAdd, onBack, onFi
                     const { r, index: i } = ring;
                     const p = ring.planet;
                     if (ring.companion) {
-                        // A companion star on its orbit, carrying what circles it in rings of its own
                         const b = ring.companion;
                         const { pair, px, sats } = companionParts(b);
                         return (
@@ -634,7 +567,6 @@ function SystemDiagram({ place, selBodyId, onSelect, onEdit, onAdd, onBack, onFi
                         );
                     }
                     if (ring.belt) {
-                        // A band as wide as the belt is (within the room it was given), with lanes of dots in it
                         const b = ring.belt;
                         const band = Math.max(8, Math.min(BELT_REACH * 2 - 2, auToPx(b.orbit + (b.width ?? 0) / 2) - auToPx(b.orbit - (b.width ?? 0) / 2)));
                         return (
@@ -649,22 +581,18 @@ function SystemDiagram({ place, selBodyId, onSelect, onEdit, onAdd, onBack, onFi
                         );
                     }
                     if (!p) {
-                        // Labelled at the top of its ring, where "+ add a planet" is, and holding still
                         return (
                             <g key={`gap${ring.n}`} className={styles.addRing} onClick={(e) => (e.stopPropagation(), onAdd?.({ ordinal: ring.n, orbit: ring.orbit, between: ring.between }))}>
                                 <circle cx={c.x} cy={c.y} r={r} className={styles.orbitHit} style={{ strokeWidth: GAP_REACH * 1.6 }} />
                                 <circle cx={c.x} cy={c.y} r={r} />
                                 <title>Add {slotName(ring.n)}</title>
-                                {/* Squeezed rings (a phone) have no room for a label each */}
                                 {over <= 1.5 && <text x={c.x} y={inline ? c.y + r + 4 : c.y - r + 4} textAnchor='middle'>+ add {slotName(ring.n)}</text>}
                             </g>
                         );
                     }
-                    // The planet and all that goes round it are drawn about (0, 0) and carried along its orbit
                     const [bx, by] = [0, 0];
                     const pr = ring.px;
                     const zone = host ? zoneOf(p.orbit, host) : ZONES[2];
-                    // A pair of planets: its two discs go round the slot's center, each with its own rings; what circles both is ringed round the center
                     const { pair, kids, partPx, pairR, inner } = slotParts(p, pr);
                     return (
                         <g key={p.id} className={cx(styles.orb, selBodyId === p.id && styles.orbSelected)} onClick={(e) => (e.stopPropagation(), onSelect(p.id))} onDoubleClick={() => onEdit(p.id)}>
@@ -680,7 +608,6 @@ function SystemDiagram({ place, selBodyId, onSelect, onEdit, onAdd, onBack, onFi
                             ) : (
                                 <>
                                     <circle cx={0} cy={0} r={inner + 3} className={styles.pairRing} />
-                                    {/* The orbit the two planets share round the pair's center, as the center pair of stars draws theirs */}
                                     <circle cx={0} cy={0} r={pairR} className={styles.orbitLine} style={{ pointerEvents: 'none' }} />
                                     {pair.map((k, j) => {
                                         const kr = partPx(k);
@@ -691,7 +618,6 @@ function SystemDiagram({ place, selBodyId, onSelect, onEdit, onAdd, onBack, onFi
                                                 <circle cx={0} cy={0} r={kr} fill={bodyColor(k)} className={styles.partDisc} />
                                                 <BodyTexture body={k} x={0} y={0} r={kr} />
                                                 <circle cx={0} cy={0} r={kr} className={styles.shade} />
-                                                {/* This planet's own moons, rings and stations, close round its disc and travelling with it */}
                                                 {kidsOf(k.id).map((m, mi) => {
                                                     const sr = kr + PART_GAP * (mi + 1);
                                                     const pick = (e: React.MouseEvent) => (e.stopPropagation(), onSelect(m.id));
@@ -719,7 +645,7 @@ function SystemDiagram({ place, selBodyId, onSelect, onEdit, onAdd, onBack, onFi
                                     })}
                                 </>
                             )}
-                            {/* In line the names go beside the bodies, not over and under them, where the next orbits are: the planet's on the left, its moons' on the right */}
+                            {/* Inline: names beside the bodies, since the next orbits are above and below */}
                             {inline ? (
                                 <text x={bx - inner - kids.length * MOON_GAP - 10} y={by + 5} textAnchor='end'>{pair.length && p.unnamed ? pair.map((k) => k.name).join(' & ') : p.name}</text>
                             ) : (
@@ -731,7 +657,6 @@ function SystemDiagram({ place, selBodyId, onSelect, onEdit, onAdd, onBack, onFi
                                 const on = selBodyId === m.id;
                                 const moonPx = Math.min(bodyPx(m), MOON_GAP / 2);
                                 if (m.kind === 'belt') {
-                                    // A ring: a band round the planet in place of an orbit and a dot
                                     return (
                                         <g key={m.id} className={cx(styles.orb, on && styles.orbSelected)} style={{ color: bodyColor(m) }} onClick={(e) => (e.stopPropagation(), onSelect(m.id))} onDoubleClick={(e) => (e.stopPropagation(), onEdit(m.id))}>
                                             <circle cx={bx} cy={by} r={mr} className={styles.ringBand} />
@@ -739,7 +664,6 @@ function SystemDiagram({ place, selBodyId, onSelect, onEdit, onAdd, onBack, onFi
                                         </g>
                                     );
                                 }
-                                // Rings carry no name in the drawing, so the names below skip them
                                 const row = kids.slice(0, j).filter((kid) => kid.kind !== 'belt').length;
                                 const rows = kids.filter((kid) => kid.kind !== 'belt').length;
                                 return (
@@ -753,7 +677,6 @@ function SystemDiagram({ place, selBodyId, onSelect, onEdit, onAdd, onBack, onFi
                                             <>
                                                 <circle cx={mx} cy={my} r={moonPx} fill={bodyColor(m)} />
                                                 <BodyTexture body={m} x={mx} y={my} r={moonPx} />
-                                                {/* A moon's own rings: a thin band round its dot */}
                                                 {place.bodies.filter((b) => b.kind === 'belt' && b.parentId === m.id).slice(0, 1).map((b) => (
                                                     <circle key={b.id} cx={mx} cy={my} r={moonPx + 2.5} className={styles.ringBand} style={{ color: bodyColor(b), strokeWidth: 1.5 }} />
                                                 ))}
@@ -903,23 +826,19 @@ function Telemetry({ place, body }: { place: Place; body: Body }) {
 // ---------- The view ----------
 export default function SystemView({ store, place, onAdd }: { store: Store; place: Place; onAdd: (slot?: PlanetSlot, kind?: CreateKind) => void }) {
     const editing = store.editing;
-    // Phones: the panels are one sheet over the foot of the diagram. It starts open when the drawing clears it and folded
-    // down to its crumbs when the drawing would be hidden behind it; decided once per
-    // system, on the diagram's first report (`onFits`), and never again once the member has opened or folded it
+    // Phones: decided once per system from the first `onFits`, and never again once the member opens or folds it
     const [sheet, setSheet] = useState(false);
     const sheetDecided = useRef<number | null>(null);
-    // Phones: a body tapped (or double-tapped) in the diagram scrolls the sheet to its details, the second card, which is
-    // what the tap asked for; picking from the body list leaves the list where it is. `focusAsk` counts the requests.
+    // Phones: a diagram tap scrolls the sheet to the details card; a pick from the body list doesn't
     const panelsRef = useRef<HTMLElement>(null);
     const crumbsRef = useRef<HTMLElement>(null);
     const detailsRef = useRef<HTMLDivElement>(null);
     const [focusAsk, setFocusAsk] = useState(0);
     useEffect(() => {
         const panels = panelsRef.current;
-        // The card is `display: contents` on a phone, so it has no box of its own: its section is what is measured
+        // The card is `display: contents` on phones, so measure its section
         const section = detailsRef.current?.firstElementChild as HTMLElement | null | undefined;
         if (!focusAsk || !panels || !section || !window.matchMedia('(max-width: 760px)').matches) return;
-        // Under the crumbs, which stay at the top of the sheet
         panels.scrollTo({ top: section.offsetTop - (crumbsRef.current?.offsetHeight ?? 0), behavior: 'auto' });
     }, [focusAsk]);
     const onFits = useCallback((fits: boolean) => {
@@ -931,12 +850,11 @@ export default function SystemView({ store, place, onAdd }: { store: Store; plac
     const root = primaryOf(place);
     const mine = store.canEdit(place);
     const planets = place.bodies.filter((b) => b.kind === 'planet');
-    // One of a pair already, or the kind that cannot be one
     const pairable = body && (body.kind === 'star' || body.kind === 'planet') && !place.bodies.some((b) => b.id === body.parentId && b.kind === 'barycenter' && (body.kind === 'star' ? b.type === 'stars' : b.type === 'planets'));
 
     useEffect(() => {
         const onKey = (e: KeyboardEvent) => {
-            // Not while the add wizard (or another dialog) is open, nor once it has closed on this key: Escape was for that
+            // Skip if a dialog is open or just closed on this key
             if (e.key !== 'Escape' || e.defaultPrevented || document.querySelector('[aria-modal="true"]')) return;
             if (!(e.target as HTMLElement).closest('input, textarea, select')) store.closeSystem();
         };
@@ -944,8 +862,6 @@ export default function SystemView({ store, place, onAdd }: { store: Store; plac
         return () => window.removeEventListener('keydown', onKey);
     });
 
-    // The add buttons for what is picked; none (nothing picked, a belt or a station) leaves just "+ Add". A belt round a star
-    // or pair of stars, a ring round a planet, pair of planets or moon (the wizard's `belt` kind either way, round the selection)
     const shortcuts: { label: string; kind: CreateKind }[] = !body
         ? []
         : isStarry(body)
@@ -955,14 +871,12 @@ export default function SystemView({ store, place, onAdd }: { store: Store; plac
             : body.kind === 'moon'
               ? [{ label: '+ Ring', kind: 'belt' }]
               : [];
-    // A planet goes round the star (or pair of stars) that is picked, else round the primary
     const addPlanet = (slot?: PlanetSlot) => {
         if (store.select(place.id, !slot && body && isStarry(body) ? body.id : null)) onAdd(slot);
     };
 
     return (
         <div className={styles.sys}>
-            {/* Picking a body opens the phone's sheet on its details; picking nothing leaves the sheet as it is */}
             <SystemDiagram place={place} selBodyId={body?.id ?? null} onSelect={(id) => store.select(place.id, id) && id !== null && (setSheet(true), setFocusAsk((n) => n + 1))} onEdit={(id) => store.select(place.id, id) && (mine && store.startEdit(place.id, id), setSheet(true), setFocusAsk((n) => n + 1))} onAdd={mine ? addPlanet : undefined} onBack={store.closeSystem} onFits={onFits} moving={store.motion} onMoving={store.setMotion} />
             <aside ref={panelsRef} className={cx(styles.sysPanels, styles.fade, !sheet && styles.sysShut)}>
               <div className={cx('pixel-panel', styles.sysCard, styles.fade)}>
@@ -986,7 +900,6 @@ export default function SystemView({ store, place, onAdd }: { store: Store; plac
                     <BodyTree place={place} selBodyId={body?.id ?? null} onPick={(id) => store.select(place.id, id)} onOpen={(id) => store.select(place.id, id) && mine && store.startEdit(place.id, id)} />
                     {mine && (
                         <div className={cx(styles.actions, styles.sysAdd)}>
-                            {/* Only what fits the selection: nothing picked (or a belt or station) opens the add modal with no kind chosen */}
                             {shortcuts.length === 0 && <button type='button' className={styles.btnQuiet} onClick={() => (store.select(place.id, null), onAdd())}>+ Add</button>}
                             {shortcuts.map(({ label, kind }) => (
                                 <button key={label} type='button' className={styles.btnQuiet} onClick={() => onAdd(undefined, kind)}>{label}</button>
@@ -1003,7 +916,6 @@ export default function SystemView({ store, place, onAdd }: { store: Store; plac
                             <BodyPortrait body={body} />
                             <div>
                                 <h3><BodyName body={body} paren /></h3>
-                                {/* A star's kind already carries its letter (Star A), so its designation is not added again */}
                                 <p className='pixel-label'>{body.kind === 'star' ? kindLabel(body) : `${kindLabel(body)} ${designation(body)}`.trim()}</p>
                             </div>
                         </header>

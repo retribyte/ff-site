@@ -1,7 +1,5 @@
 'use client';
 
-// The galaxy map: a search box and a side sheet over the full-bleed galaxy, the
-// view settings panel, the add wizard, and the full-screen view of one system.
 
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
@@ -32,9 +30,8 @@ const LAYER_ROWS: { key: keyof Layers; label: string; swatch: string | React.Rea
     { key: 'galaxy', label: 'Galaxy', swatch: <GalaxySwirl />, hint: 'The shape of the Milky Way' },
 ];
 
-/** The Sector grid layer's swatch: three squares by three, in 1 px lines. */
 function GridSwatch() {
-    // Drawn in whole pixels: lines on the half pixel stay one pixel wide and sharp
+    // Half-pixel offsets keep 1 px lines sharp
     const at = [0.5, 4.5, 8.5, 12.5];
     return (
         <svg className={styles.layerSwatchGrid} width='13' height='13' viewBox='0 0 13 13' shapeRendering='crispEdges' aria-hidden>
@@ -48,11 +45,9 @@ function GridSwatch() {
     );
 }
 
-/** The Galaxy layer's swatch: a warm core with two blue arms winding out of it, in the colors the disc is painted in. */
 function GalaxySwirl() {
     return (
         <svg className={styles.layerSwatchIcon} width='12' height='12' viewBox='0 0 12 12' aria-hidden>
-            {/* Two arms, each turned half a turn from the other, winding out clockwise */}
             <path d='M6 6C6 4 8 3 9.5 4C11 5 10.6 8.2 8.4 9.8' fill='none' stroke='#7f93cf' strokeWidth='1.5' strokeLinecap='round' />
             <path d='M6 6C6 8 4 9 2.5 8C1 7 1.4 3.8 3.6 2.2' fill='none' stroke='#7f93cf' strokeWidth='1.5' strokeLinecap='round' />
             <circle cx='6' cy='6' r='1.7' fill='#ffe2b4' />
@@ -60,16 +55,14 @@ function GalaxySwirl() {
     );
 }
 
-// The view buttons' pictures. Every slanted edge is isometric: one unit up for two across.
+// Isometric: one unit up for two across.
 const ICON = { fill: 'none', stroke: 'currentColor', strokeWidth: 2, strokeLinejoin: 'miter' as const, 'aria-hidden': true };
-/** A slab seen from a corner: the view that turns. */
 const TiltIcon = () => (
     <svg width='36' height='22' viewBox='0 0 36 24' {...ICON}>
         <path d='M18 2L34 10L18 18L2 10Z' />
         <path d='M1 10V15L18 23L35 15V10' />
     </svg>
 );
-/** The same slab from straight above. */
 const TopIcon = () => (
     <svg width='22' height='22' viewBox='0 0 22 22' {...ICON}>
         <rect x='3' y='3' width='16' height='16' />
@@ -89,7 +82,6 @@ const LayersIcon = () => (
     </svg>
 );
 
-/** Rotate or top-down, and back to the middle. Pictures only; the names are tooltips. */
 export function ViewButtons({ store }: { store: Store }) {
     return (
         <div className={styles.viewBtns}>
@@ -102,12 +94,11 @@ export function ViewButtons({ store }: { store: Store }) {
     );
 }
 
-/** The list of layers with a checkbox each. */
 function LayerList({ store }: { store: Store }) {
     const set = (key: keyof Layers, on: boolean) => store.setLayers({ ...store.layers, [key]: on });
     return (
         <ul className={styles.layerList}>
-            {/* The still picture (no WebGL) has every other layer painted in */}
+            {/* The no-WebGL still has the other layers baked in */}
             {LAYER_ROWS.filter((row) => !store.still || row.key === 'labels').map((row) => (
                 <li key={row.key}>
                     <label title={row.hint}>
@@ -135,7 +126,6 @@ function LayerList({ store }: { store: Store }) {
     );
 }
 
-/** Whether a system's marker is its star and name or its most notable planet, moon or station (`featuredBody`). */
 function MarkerChoice({ store }: { store: Store }) {
     const set = (planets: boolean) => store.setLayers({ ...store.layers, planets });
     return (
@@ -149,7 +139,6 @@ function MarkerChoice({ store }: { store: Store }) {
     );
 }
 
-/** How strongly the starfield shows: at full strength it is dizzying to turn in. */
 function SkySlider({ store }: { store: Store }) {
     return (
         <label className={styles.skySlider} title='How strongly the stars behind the map show'>
@@ -159,7 +148,6 @@ function SkySlider({ store }: { store: Store }) {
     );
 }
 
-/** Wide screens: the layers, which fold away, over the view settings, which do not. */
 export function ViewSettings({ store }: { store: Store }) {
     const [open, setOpen] = useState(true);
     return (
@@ -179,14 +167,12 @@ export function ViewSettings({ store }: { store: Store }) {
     );
 }
 
-/** The add wizard is open (null: it is not), perhaps on a gap ring's planet, on a spot clicked on the map, or on one kind of thing. */
 interface Creating {
     slot?: PlanetSlot;
     at?: Vec3;
     kind?: CreateKind;
 }
 
-/** The text with the first place the query matches in it marked. */
 function Marked({ text, q }: { text: string; q: string }) {
     const at = q ? text.toLowerCase().indexOf(q) : -1;
     if (at < 0) return <>{text}</>;
@@ -205,9 +191,8 @@ function HitIcon({ hit }: { hit: Hit }) {
     return hit.p.kind === 'system' && star ? <BodyIcon body={star} /> : <LandmarkIcon category={hit.p.category} />;
 }
 
-export default function MapApp({ places, start }: { places: ApiPlace[]; /** What the page's address says is open. */ start: Address }) {
+export default function MapApp({ places, start }: { places: ApiPlace[]; start: Address }) {
     const store = useGalaxyStore(places, start);
-    // Every black hole's tinted disk is made in the background as soon as the places are in, so none waits when its system opens
     useEffect(() => {
         prepareDiskTints(store.places.flatMap((p) => p.bodies.flatMap((b) => {
             const feeder = hasDisk(p.bodies, b) ? feederOf(p.bodies, b) : undefined;
@@ -217,20 +202,19 @@ export default function MapApp({ places, start }: { places: ApiPlace[]; /** What
     const [query, setQuery] = useState('');
     const [region, setRegion] = useState<RegionKey | null>(null);
     const [creating, setCreating] = useState<Creating | null>(null);
-    // Escape closes the add wizard (and only that: the system view behind it checks for an open dialog), unless a spot is being placed
+    // The system view's own Escape handler skips when a dialog is open
     useEffect(() => {
         if (!creating) return;
         const onKey = (e: KeyboardEvent) => {
             if (e.key !== 'Escape' || e.defaultPrevented || store.placing) return;
-            // Marked as handled, for the system view's own listener whichever of the two runs first
+            // Marked handled so the system view's listener ignores it, whichever runs first
             e.preventDefault();
             setCreating(null);
         };
         window.addEventListener('keydown', onKey);
         return () => window.removeEventListener('keydown', onKey);
     }, [creating, store.placing]);
-    // Typing on the galaxy with nothing picked goes into the search box: focused on the key's way down, so the letter
-    // itself lands in it
+    // Focus on keydown so the typed letter itself lands in the search box
     const searchBox = useRef<HTMLInputElement>(null);
     const typingFree = store.level === 'galaxy' && !store.selPlace && !creating && !store.placing;
     useEffect(() => {
@@ -245,10 +229,9 @@ export default function MapApp({ places, start }: { places: ApiPlace[]; /** What
         return () => window.removeEventListener('keydown', onKey);
     }, [typingFree]);
     const [narrow, setNarrow] = useState<boolean | null>(null);
-    // Phones: the view settings, opened from their button; holds the selection they were opened under, so picking a place folds them away
+    // Holds the selection it was opened under, so picking a place folds the panel away
     const [settingsFor, setSettingsFor] = useState<number | null>(null);
     useEffect(() => {
-        // Followed, not read once: a window can be resized or a phone turned after the page loads
         const media = window.matchMedia('(max-width: 760px)');
         const follow = () => setNarrow(media.matches);
         follow();
@@ -257,15 +240,12 @@ export default function MapApp({ places, start }: { places: ApiPlace[]; /** What
     }, []);
 
     const q = query.trim().toLowerCase();
-    // A typed query and a region chip each give one list, best first
     const found: Hit[] = q ? searchHits(store.places, q).slice(0, 60) : region ? regionHits(store.places, region) : [];
     const place = store.selPlace;
     const inSystem = store.level === 'system' && place?.kind === 'system';
-    // Phones: the sheet waits out the double-tap interval before it opens on a new pick, as the camera does, so it
-    // cannot cover a marker low on the screen before the second tap lands on it. Closing is immediate.
+    // Phones: wait out the double-tap interval so the sheet can't cover a marker before the second tap lands
     const placeId = place?.id ?? null;
     const [waited, setWaited] = useState<number | null>(null);
-    // A new pick (or none) starts the wait again, even for the place picked last
     const [pickedId, setPickedId] = useState(placeId);
     if (pickedId !== placeId) {
         setPickedId(placeId);
@@ -279,14 +259,12 @@ export default function MapApp({ places, start }: { places: ApiPlace[]; /** What
     const sheetOpen = placeId !== null && (!narrow || waited === placeId);
 
     const settingsOpen = settingsFor === (place?.id ?? 0);
-    // The same plain button the system view adds with; a phone has room for fewer words
     const addButton = store.user ? (
         <button type='button' className={cx(styles.btnQuiet, styles.cAdd)} onClick={() => setCreating({})} title='Add a system or landmark'>{narrow ? '+ System' : '+ System or landmark'}</button>
     ) : (
         <Link href='/login' className={cx(styles.btnQuiet, styles.cAdd)}>{narrow ? 'Sign in to add' : 'Sign in to add to the map'}</Link>
     );
 
-    // Nothing is drawn until the saved view settings are in, so the defaults never flash by
     if (!store.restored) return <main className={styles.root} />;
 
     return (
@@ -319,7 +297,6 @@ export default function MapApp({ places, start }: { places: ApiPlace[]; /** What
             {!inSystem && (
                 <>
                     <div className={styles.cLeft}>
-                        {/* While it lists results it takes all the height the column has (the add button keeps its own), until a place's sheet needs room */}
                         <div className={cx('pixel-panel', styles.cSearch, (q || region) && !(place && sheetOpen) && styles.cSearchTall, styles.fade)}>
                             <input ref={searchBox} className={styles.search} value={query} onChange={(e) => (setQuery(e.target.value), setRegion(null))} placeholder='Search the galaxy' aria-label='Search the galaxy' />
                             <div className={styles.chips}>
@@ -341,7 +318,6 @@ export default function MapApp({ places, start }: { places: ApiPlace[]; /** What
                                                         <span className={styles.hitName}><Marked text={h.label} q={q} /></span>
                                                         <span className={styles.hitSub}>{h.sub}</span>
                                                     </span>
-                                                    {/* The wiki article's picture (the site has no image optimizer: images are unoptimized everywhere) */}
                                                     {/* eslint-disable-next-line @next/next/no-img-element */}
                                                     {(h.body ?? h.p).wiki?.image && <img className={styles.hitThumb} src={(h.body ?? h.p).wiki!.image} alt='' loading='lazy' onError={(e) => (e.currentTarget.style.display = 'none')} />}
                                                 </button>
@@ -351,7 +327,6 @@ export default function MapApp({ places, start }: { places: ApiPlace[]; /** What
                                 </div>
                             )}
                         </div>
-                        {/* Phones: one row of buttons under the search box, the rest of the view settings opening beneath it */}
                         {narrow && !store.placing && (
                             <div className={styles.cBar}>
                                 {addButton}
@@ -374,7 +349,6 @@ export default function MapApp({ places, start }: { places: ApiPlace[]; /** What
                                 <SelectionDetail store={store} />
                             </aside>
                         )}
-                        {/* Under the open place, else under the search box: the same plain button the system view adds with */}
                         {!narrow && !store.placing && addButton}
                     </div>
                     {narrow === false && (

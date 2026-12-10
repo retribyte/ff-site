@@ -1,16 +1,7 @@
-// Strips color-space tags from WebP or PNG files in place, without re-encoding them: the
-// picture's own bytes are kept exactly, only the tags go.
-//
-//   node scripts/untag-image.mjs public/galaxy/still.webp
-//
-// Why: a color-managed browser converts a tagged picture into the screen's profile, while the
-// untagged CSS and SVG drawn over or beside it are not, so on a wide-gamut screen the two stop
-// matching (the portraits' sRGB-tagged avatars had the same trouble: ff-server's
-// stripColorSpace). Browsers tag what they save, so a picture saved from the dev-only
-// /galaxy/still page needs this before it is committed.
-//
-// WebP: drops the ICCP chunk and clears VP8X's ICC flag. PNG: drops sRGB, gAMA, cHRM, iCCP,
-// cICP, mDCV and cLLI (the same list as stripColorSpace).
+// Strips color-space tags in place without re-encoding:  node scripts/untag-image.mjs public/galaxy/still.webp
+// Browsers color-manage tagged images but not the CSS/SVG around them, so they mismatch on wide-gamut
+// screens. Browsers tag what they save, so run this on anything saved from /galaxy/still.
+// PNG chunk list matches ff-server's stripColorSpace.
 
 import { readFileSync, writeFileSync } from 'node:fs';
 
