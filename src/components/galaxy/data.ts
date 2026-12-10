@@ -253,7 +253,39 @@ export function childrenInOrder(bodies: Body[], parentId: number | null): Body[]
         .sort((a, b) => +!pair.has(a.id) - +!pair.has(b.id) || (pair.has(a.id) ? (a.letter ?? '').localeCompare(b.letter ?? '') : 0) || a.orbit - b.orbit);
 }
 /** Around a barycenter, its pair orbits inside everything else. Kept 1% clear so a slider end is never refused (ff-server: `checkPairZone`). */
-export function pairZoneLimits(bodies: Body[], self: { id?: number; kind: BodyKind; type: string; width?: number | null }, parent: Body | undefined): [number, number] {
+/** Anything circling only one star of a pair stays within this share of the distance between the stars. Must match ONE_STAR_SHARE in ff-server's galaxy.validation.ts. */
+export const ONE_STAR_SHARE = 1 / 3;
+
+type ZoneSelf = { id?: number; kind: BodyKind; type: string; width?: number | null };
+
+/** Includes ff-server's `checkOneStarZone`, which is kept in step with it. */
+export function pairZoneLimits(bodies: Body[], self: ZoneSelf, parent: Body | undefined): [number, number] {
+    const [lo, hi] = aroundPair(bodies, self, parent);
+    const [lo2, hi2] = aroundOneStar(bodies, self, parent);
+    return [Math.max(lo, lo2), Math.min(hi, hi2)];
+}
+
+function aroundOneStar(bodies: Body[], self: ZoneSelf, parent: Body | undefined): [number, number] {
+    if (!parent) return [0, Infinity];
+    const isStarMember = (k: Body, pair: Body) => k.parentId === pair.id && isStarry(k);
+    const pairOf = (k: Body) => bodies.find((b) => b.id === k.parentId && b.kind === 'barycenter' && b.type === 'stars');
+    const ownPairStar = parent.kind === 'barycenter' && parent.type === 'stars' && isStarry(self as Body);
+    const outerPair = isStarry(parent) && !ownPairStar ? pairOf(parent) : undefined;
+    if (outerPair) {
+        const apart = bodies.filter((k) => isStarMember(k, outerPair)).reduce((sum, m) => sum + m.orbit, 0);
+        return [0, apart * ONE_STAR_SHARE * 0.99 - (self.width ?? 0) / 2];
+    }
+    if (!ownPairStar || self.id === undefined) return [0, Infinity];
+    const members = bodies.filter((k) => isStarMember(k, parent));
+    const partner = members.find((m) => m.id !== self.id);
+    if (!partner) return [0, Infinity];
+    const outer = (o: Body) => o.orbit + (o.kind === 'belt' ? (o.width ?? 0) / 2 : 0);
+    const circling = members.flatMap((m) => bodies.filter((k) => k.parentId === m.id && !(m.kind === 'barycenter' && isStarMember(k, m))));
+    if (!circling.length) return [0, Infinity];
+    return [Math.max(0, (Math.max(...circling.map(outer)) / ONE_STAR_SHARE) * 1.01 - partner.orbit), Infinity];
+}
+
+function aroundPair(bodies: Body[], self: ZoneSelf, parent: Body | undefined): [number, number] {
     if (parent?.kind !== 'barycenter') return [0, Infinity];
     const isMember = (k: { kind: BodyKind; type: string }) => (parent.type === 'stars' ? isStarry(k as Body) : k.kind === 'planet');
     const reach = (m: Body): number => m.orbit + (m.kind === 'barycenter' ? Math.max(0, ...componentsOf(bodies, m).map(reach)) : 0);
@@ -426,6 +458,32 @@ export function wouldPair(place: Place, body: Body, companion: Omit<Draft, 'pare
 export function planetNumber(bodies: Body[], parentId: number | null, orbit: number, ordinal: number | null): { n: number; min: number } {
     const min = Math.max(0, ...bodies.filter((b) => b.parentId === parentId && isSlot(b) && b.orbit < orbit).map((b) => b.num)) + 1;
     return { n: Math.max(min, ordinal ?? 0), min };
+}
+
+/** Each side of a neighbour's orbit a new planet's default stays out of, as a ratio. */
+const CLEARANCE = 1.2;
+/** Narrowest free stretch, as a ratio of its edges, worth defaulting into. */
+const ROOM = 1.1;
+
+/** AU. Where a new planet around `hostId` should default: the free part of `band`, or else the free stretch nearest it. */
+export function freeBand(bodies: Body[], hostId: number, band: [number, number], range: [number, number] = ORBIT_RANGE): [number, number] {
+    const taken = bodies
+        .filter((b) => b.parentId === hostId && b.kind !== 'station')
+        .map((b) => [(b.orbit - (b.kind === 'belt' ? (b.width ?? 0) / 2 : 0)) / CLEARANCE, (b.orbit + (b.kind === 'belt' ? (b.width ?? 0) / 2 : 0)) * CLEARANCE])
+        .sort((a, b) => a[0] - b[0]);
+    const free: [number, number][] = [];
+    let from = range[0];
+    for (const [lo, hi] of taken) {
+        if (lo > from) free.push([from, Math.min(lo, range[1])]);
+        from = Math.max(from, hi);
+    }
+    if (from < range[1]) free.push([from, range[1]]);
+    const gaps = free.filter(([lo, hi]) => hi / lo >= ROOM);
+    if (gaps.length === 0) return band;
+    const overlap = gaps.map(([lo, hi]): [number, number] => [Math.max(lo, band[0]), Math.min(hi, band[1])]).filter(([lo, hi]) => hi > lo);
+    if (overlap.length) return overlap.reduce((a, b) => (b[1] / b[0] > a[1] / a[0] ? b : a));
+    const off = ([lo, hi]: [number, number]) => (hi <= band[0] ? band[0] / hi : lo / band[1]);
+    return gaps.reduce((a, b) => (off(b) < off(a) ? b : a));
 }
 
 export const LANDMARK_CATEGORIES: Record<string, string> = { landmark: 'Landmark', station: 'Station', cluster: 'Cluster', nebula: 'Nebula' };

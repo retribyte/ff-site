@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { childrenInOrder, designate, pairZoneLimits, feederOf, hasDisk, hostOf, starDrawPx, isMainSequence, lumOf, mainSequenceType, massOf, letters, MOON_ORBIT_REFS, ORBIT_REFS, roman, SIZE_REFS, vary, type Body, type BodyKind, type Ref } from './data';
+import { childrenInOrder, designate, pairZoneLimits, feederOf, freeBand, hasDisk, hostOf, starDrawPx, isMainSequence, lumOf, mainSequenceType, massOf, letters, MOON_ORBIT_REFS, ORBIT_REFS, roman, SIZE_REFS, vary, type Body, type BodyKind, type Ref } from './data';
 
 let nextId = 1;
 function body(kind: BodyKind, parentId: number | null, orbit: number, extra: Partial<Body> = {}): Body {
@@ -276,6 +276,23 @@ describe('accretion disks', () => {
         expect(pairZoneLimits([sun, planet], planet, sun)).toEqual([0, Infinity]);
     });
 
+    it("keeps what circles one star of a pair within a third of the stars' distance", () => {
+        const pair = body('barycenter', null, 0, { type: 'stars' });
+        const a = body('star', pair.id, 1, { type: 'blue_giant' });
+        const b = body('star', pair.id, 8, { type: 'white' });
+        const planet = body('planet', a.id, 2);
+        const all = [pair, a, b, planet];
+        expect(pairZoneLimits(all, planet, a)).toEqual([0, expect.closeTo(3 * 0.99)]);
+        // The stars stay at least three times the planet's orbit apart
+        expect(pairZoneLimits(all, b, pair)[0]).toBeCloseTo(6 * 1.01 - 1);
+        // A planet circling both stars is not limited by it
+        expect(pairZoneLimits(all, body('planet', pair.id, 71.7), pair)[1]).toBe(Infinity);
+        // Round an inner pair that is one of the outer pair's stars
+        const inner = body('barycenter', pair.id, 1, { type: 'stars' });
+        const withInner = [pair, inner, body('star', inner.id, 0.1), body('star', inner.id, 0.1), b];
+        expect(pairZoneLimits(withInner, { kind: 'planet', type: 'rocky' }, inner)[1]).toBeCloseTo(3 * 0.99);
+    });
+
     it('feeds a black hole from its nearest star only', () => {
         const pair = body('barycenter', null, 0, { type: 'stars' });
         const hole = body('star', pair.id, 0.1, { type: 'black_hole' });
@@ -303,5 +320,31 @@ describe('accretion disks', () => {
         const sgr = body('star', null, 0, { type: 'black_hole', massSun: 4.3e6 });
         expect(feederOf([sgr], sgr)).toBeUndefined();
         expect(hasDisk([sgr], sgr)).toBe(true);
+    });
+});
+
+describe('freeBand', () => {
+    const star = body('star', null, 0);
+    it('keeps the band when nothing is in it', () => {
+        expect(freeBand([star, body('planet', star.id, 10)], star.id, [0.95, 1.5])).toEqual([0.95, 1.5]);
+    });
+    it('keeps the free part of the band beside a neighbour', () => {
+        const [lo, hi] = freeBand([star, body('planet', star.id, 1)], star.id, [0.95, 1.5]);
+        expect(lo).toBeCloseTo(1.2);
+        expect(hi).toBe(1.5);
+    });
+    it('moves to the nearest free stretch when the band is full', () => {
+        const bodies = [star, body('planet', star.id, 0.9), body('planet', star.id, 1.3), body('planet', star.id, 3)];
+        const [lo, hi] = freeBand(bodies, star.id, [0.95, 1.5]);
+        expect(lo).toBeCloseTo(1.56);
+        expect(hi).toBeCloseTo(2.5);
+    });
+    it('keeps out of a belt by its width', () => {
+        const [lo] = freeBand([star, body('belt', star.id, 1, { width: 0.4 })], star.id, [0.95, 1.5]);
+        expect(lo).toBeCloseTo(1.44);
+    });
+    it('ignores stations and other stars\' bodies', () => {
+        const other = body('star', null, 0);
+        expect(freeBand([star, other, body('station', star.id, 1), body('planet', other.id, 1)], star.id, [0.95, 1.5])).toEqual([0.95, 1.5]);
     });
 });

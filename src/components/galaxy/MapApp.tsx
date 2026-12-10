@@ -10,6 +10,7 @@ import type { Hit } from './search';
 import type { Address, ApiPlace, RegionKey, Vec3 } from './data';
 import GalaxyScene, { DOUBLE_TAP_MS } from './GalaxyScene';
 import type { Layers } from './GalaxyScene';
+import { HelpButton } from './Help';
 import { BodyIcon, CreateFlow, LandmarkIcon, PairFlow, SelectionDetail } from './parts';
 import type { CreateKind, PlanetSlot } from './parts';
 import SystemView from './SystemView';
@@ -241,6 +242,12 @@ export default function MapApp({ places, start }: { places: ApiPlace[]; start: A
 
     const q = query.trim().toLowerCase();
     const found: Hit[] = q ? searchHits(store.places, q).slice(0, 60) : region ? regionHits(store.places, region) : [];
+    const openHit = (h: Hit) => {
+        if (h.body) store.openSystem(h.p.id, h.body.id);
+        else store.select(h.p.id);
+        setQuery('');
+        setRegion(null);
+    };
     const place = store.selPlace;
     const inSystem = store.level === 'system' && place?.kind === 'system';
     // Phones: wait out the double-tap interval so the sheet can't cover a marker before the second tap lands
@@ -287,6 +294,7 @@ export default function MapApp({ places, start }: { places: ApiPlace[]; start: A
                     onAddAt={store.user ? (at) => setCreating({ at }) : undefined}
                     onOpen={(id) => store.places.find((p) => p.id === id)?.kind === 'system' && store.openSystem(id)}
                 />
+                <div className={styles.helpSpot}><HelpButton /></div>
                 {store.placing && (
                     <div className={styles.placingBanner}>
                         Click the map where it belongs.
@@ -298,7 +306,7 @@ export default function MapApp({ places, start }: { places: ApiPlace[]; start: A
                 <>
                     <div className={styles.cLeft}>
                         <div className={cx('pixel-panel', styles.cSearch, (q || region) && !(place && sheetOpen) && styles.cSearchTall, styles.fade)}>
-                            <input ref={searchBox} className={styles.search} value={query} onChange={(e) => (setQuery(e.target.value), setRegion(null))} placeholder='Search the galaxy' aria-label='Search the galaxy' />
+                            <input ref={searchBox} className={styles.search} value={query} onChange={(e) => (setQuery(e.target.value), setRegion(null))} onKeyDown={(e) => e.key === 'Enter' && found.length === 1 && openHit(found[0])} placeholder='Search the galaxy' aria-label='Search the galaxy' />
                             <div className={styles.chips}>
                                 {(Object.keys(REGIONS) as RegionKey[]).map((key) => (
                                     <button key={key} type='button' className={cx(styles.chip, region === key && styles.chipOn)} style={{ '--chip': REGIONS[key].color } as React.CSSProperties} onClick={() => (setRegion(region === key ? null : key), setQuery(''))}>
@@ -312,7 +320,7 @@ export default function MapApp({ places, start }: { places: ApiPlace[]; start: A
                                     <ul className={styles.tree}>
                                         {found.map((h) => (
                                             <li key={`${h.p.id}-${h.body?.id ?? 0}`}>
-                                                <button type='button' className={cx(styles.treeRow, styles.hitRow)} onClick={() => ((h.body ? store.openSystem(h.p.id, h.body.id) : store.select(h.p.id)), setQuery(''), setRegion(null))}>
+                                                <button type='button' className={cx(styles.treeRow, styles.hitRow)} onClick={() => openHit(h)}>
                                                     <HitIcon hit={h} />
                                                     <span className={styles.hitText}>
                                                         <span className={styles.hitName}><Marked text={h.label} q={q} /></span>

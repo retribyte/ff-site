@@ -1,7 +1,7 @@
 'use client';
 
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
 import {
     COMPOSITIONS, STAR_TYPES, ZONES,
     bodyColor, componentsOf, describeSize, fmtNum, gravityG, habAU, habitability, hostOf, isSlot, isStarry, lumOf, massEarths, massOf, starDrawPx, hasDisk, feederOf, DISK_REACH, orbitAU, primaryOf, regionLabel, sectorOf, systemName, unitOf, yearDays, zoneOf,
@@ -14,6 +14,13 @@ import { AccretionDisk, GasStream } from './AccretionDisk';
 import styles from './galaxy.module.scss';
 
 const cx = (...names: (string | false | null | undefined)[]) => names.filter(Boolean).join(' ');
+
+/** The body and what it circles, outermost first, stopping at the stars. */
+function lineage(bodies: Body[], body: Body): Body[] {
+    const out = [body];
+    for (let up = bodies.find((b) => b.id === body.parentId); up && !isStarry(up); up = bodies.find((b) => b.id === up!.parentId)) out.unshift(up);
+    return out;
+}
 
 // ---------- Diagram ----------
 // Not to scale: sizes and distances go through a logarithm so orders of magnitude survive.
@@ -242,8 +249,10 @@ function SystemDiagram({ place, selBodyId, onSelect, onEdit, onAdd, onBack, onFi
     const typePx = (b: Body | undefined) => {
         return (b ? starDrawPx(b) : 24) * 1.25 * (b && hasDisk(place.bodies, b) ? DISK_REACH : 1);
     };
-    const coreR = core.length ? Math.max(...core.map((k) => (k.kind === 'star' ? typePx(k) * 0.8 : 12))) + 4 : 0;
-    const starPx = core.length ? coreR + Math.max(...core.map((k) => (k.kind === 'star' ? typePx(k) * 0.8 : 12))) : typePx(star);
+    const ownSats = (k: Body) => kidsOf(k.id).filter((m) => !componentsOf(place.bodies, k).includes(m));
+    const coreReach = (k: Body) => (k.kind === 'star' ? typePx(k) * 0.8 : 12) + ownSats(k).length * PART_GAP;
+    const coreR = core.length ? Math.max(...core.map(coreReach)) + 4 : 0;
+    const starPx = core.length ? coreR + Math.max(...core.map(coreReach)) : typePx(star);
     const maxR = inline ? Hh - 120 : Math.min(W - inset, Hh) / 2 - 40;
     const slotParts = (p: Body, pr?: number) => {
         const pair = p.kind === 'barycenter' ? componentsOf(place.bodies, p).sort((a, b) => b.radiusKm - a.radiusKm) : [];
@@ -401,6 +410,30 @@ function SystemDiagram({ place, selBodyId, onSelect, onEdit, onAdd, onBack, onFi
     );
     const glowStars = [...core, ...companions].flatMap((b) => (b.kind === 'star' ? [b] : componentsOf(place.bodies, b).filter((k) => k.kind === 'star')));
     const moonMonth = (m: Body) => Math.max(3, Math.min(24, MONTH_SECONDS * Math.sqrt(m.orbit / 384400)));
+    /** What circles only one of a pair, in rings round it that travel with it. */
+    const partSats = (k: Body, kr: number) =>
+        ownSats(k).map((m, mi) => {
+            const sr = kr + PART_GAP * (mi + 1);
+            const pick = (e: React.MouseEvent) => (e.stopPropagation(), onSelect(m.id));
+            const open = (e: React.MouseEvent) => (e.stopPropagation(), onEdit(m.id));
+            if (m.kind === 'belt') {
+                return (
+                    <g key={m.id} className={cx(styles.orb, selBodyId === m.id && styles.orbSelected)} style={{ color: bodyColor(m) }} onClick={pick} onDoubleClick={open}>
+                        <circle cx={0} cy={0} r={sr} className={styles.ringBand} style={{ strokeWidth: 1.5 }} />
+                        <circle cx={0} cy={0} r={sr} className={styles.orbitHit} style={{ strokeWidth: PART_GAP }} />
+                    </g>
+                );
+            }
+            return (
+                <g key={m.id} className={cx(styles.orb, selBodyId === m.id && styles.orbSelected)} onClick={pick} onDoubleClick={open}>
+                    <circle cx={0} cy={0} r={sr} className={styles.orbitLine} />
+                    <circle cx={0} cy={0} r={sr} className={styles.orbitHit} style={{ strokeWidth: PART_GAP }} />
+                  <g className={styles.mover} {...mover(`partsat${m.id}`, inline ? held(0, 0, sr, 0) : round(0, 0, sr, angle(k.id, mi + 1), isStarry(k) ? satYear(m, mi) : moonMonth(m)))}>
+                    {m.kind === 'station' ? <rect x={-1.6} y={-1.6} width='3.2' height='3.2' fill={bodyColor(m)} transform='rotate(45)' /> : <circle cx={0} cy={0} r={1.8} fill={bodyColor(m)} />}
+                  </g>
+                </g>
+            );
+        });
 
     return (
         <div ref={hostRef} className={styles.sysDiagram}>
@@ -478,7 +511,10 @@ function SystemDiagram({ place, selBodyId, onSelect, onEdit, onAdd, onBack, onFi
                             return partner(
                                 k,
                                 mover(`core${k.id}`, inline ? held(c.x, c.y, coreR, Math.PI + at) : round(c.x, c.y, coreR, at, PAIR_SECONDS)),
-                                k.kind === 'star' ? starDisc(k, 0, 0, px, `galaxy-glow-${k.id}`) : <g transform='translate(-8 -8)'><BodyIcon body={k} size={16} /></g>,
+                                <>
+                                    {k.kind === 'star' ? starDisc(k, 0, 0, px, `galaxy-glow-${k.id}`) : <g transform='translate(-8 -8)'><BodyIcon body={k} size={16} /></g>}
+                                    {partSats(k, px)}
+                                </>,
                             );
                         })}
                         {pairStream(
@@ -618,28 +654,7 @@ function SystemDiagram({ place, selBodyId, onSelect, onEdit, onAdd, onBack, onFi
                                                 <circle cx={0} cy={0} r={kr} fill={bodyColor(k)} className={styles.partDisc} />
                                                 <BodyTexture body={k} x={0} y={0} r={kr} />
                                                 <circle cx={0} cy={0} r={kr} className={styles.shade} />
-                                                {kidsOf(k.id).map((m, mi) => {
-                                                    const sr = kr + PART_GAP * (mi + 1);
-                                                    const pick = (e: React.MouseEvent) => (e.stopPropagation(), onSelect(m.id));
-                                                    const open = (e: React.MouseEvent) => (e.stopPropagation(), onEdit(m.id));
-                                                    if (m.kind === 'belt') {
-                                                        return (
-                                                            <g key={m.id} className={cx(styles.orb, selBodyId === m.id && styles.orbSelected)} style={{ color: bodyColor(m) }} onClick={pick} onDoubleClick={open}>
-                                                                <circle cx={0} cy={0} r={sr} className={styles.ringBand} style={{ strokeWidth: 1.5 }} />
-                                                                <circle cx={0} cy={0} r={sr} className={styles.orbitHit} style={{ strokeWidth: PART_GAP }} />
-                                                            </g>
-                                                        );
-                                                    }
-                                                    return (
-                                                        <g key={m.id} className={cx(styles.orb, selBodyId === m.id && styles.orbSelected)} onClick={pick} onDoubleClick={open}>
-                                                            <circle cx={0} cy={0} r={sr} className={styles.orbitLine} />
-                                                            <circle cx={0} cy={0} r={sr} className={styles.orbitHit} style={{ strokeWidth: PART_GAP }} />
-                                                          <g className={styles.mover} {...mover(`partsat${m.id}`, inline ? held(0, 0, sr, 0) : round(0, 0, sr, angle(k.id, mi + 1), moonMonth(m)))}>
-                                                            {m.kind === 'station' ? <rect x={-1.6} y={-1.6} width='3.2' height='3.2' fill={bodyColor(m)} transform='rotate(45)' /> : <circle cx={0} cy={0} r={1.8} fill={bodyColor(m)} />}
-                                                          </g>
-                                                        </g>
-                                                    );
-                                                })}
+                                                {partSats(k, kr)}
                                             </>,
                                         );
                                     })}
@@ -872,7 +887,7 @@ export default function SystemView({ store, place, onAdd }: { store: Store; plac
               ? [{ label: '+ Ring', kind: 'belt' }]
               : [];
     const addPlanet = (slot?: PlanetSlot) => {
-        if (store.select(place.id, !slot && body && isStarry(body) ? body.id : null)) onAdd(slot);
+        if (store.select(place.id, !slot && body && isStarry(body) ? body.id : null)) onAdd(slot, 'planet');
     };
 
     return (
@@ -884,12 +899,13 @@ export default function SystemView({ store, place, onAdd }: { store: Store; plac
                     <button type='button' onClick={store.closeSystem}>Galaxy</button>
                     <span aria-hidden>&gt;</span>
                     {body ? <button type='button' onClick={() => store.select(place.id)}>{placeTitle(place)}</button> : <b>{placeTitle(place)}</b>}
-                    {body && (
-                        <>
-                            <span aria-hidden>&gt;</span>
-                            <b>{body.name}</b>
-                        </>
-                    )}
+                    {body &&
+                        lineage(place.bodies, body).map((b) => (
+                            <Fragment key={b.id}>
+                                <span aria-hidden>&gt;</span>
+                                {b === body ? <b>{b.name}</b> : <button type='button' onClick={() => store.select(place.id, b.id)}>{b.name}</button>}
+                            </Fragment>
+                        ))}
                     <button type='button' className={styles.sysToggle} onClick={() => setSheet(!sheet)} aria-expanded={sheet} aria-label={sheet ? 'Fold the details away' : 'Show the details'}>
                         <svg viewBox='0 0 24 12' width='24' height='12' aria-hidden><path d={sheet ? 'M2 2l10 8 10-8' : 'M2 10l10-8 10 8'} fill='none' stroke='currentColor' strokeWidth='2.5' /></svg>
                     </button>
