@@ -762,6 +762,18 @@
     align-items: center;
     font-size: 0.85rem;
     cursor: pointer;
+
+    &:has(:disabled) {
+        color: var(--text-muted);
+        cursor: not-allowed;
+    }
+}
+
+/** In line with the checkbox's text. */
+.create .checkWhy {
+    margin: 2px 0 0 28px;
+    color: var(--text-muted);
+    font-size: 0.75rem;
 }
 
 .fieldError {
@@ -995,6 +1007,15 @@ button.fieldReadout {
     white-space: nowrap;
     padding-left: 3px;
     transform: none;
+
+    // Set by `ScaleInput`
+    &[data-flipped] {
+        transform: translateX(-100%);
+        border-left: 0;
+        border-right: 1px solid var(--border-loud);
+        padding-left: 0;
+        padding-right: 3px;
+    }
 
     // Set by `ScaleInput` on collision
     &[data-crowded] {
