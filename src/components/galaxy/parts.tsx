@@ -108,9 +108,14 @@ function ScaleInput({ label, value, onChange, refs, range, readout, starType, si
         const el = ruler.current;
         if (!el) return;
         const declutter = () => {
-            const all = [...el.querySelectorAll<HTMLElement>('[data-ref]')].sort((a, b) => a.offsetLeft - b.offsetLeft);
+            const all = [...el.querySelectorAll<HTMLElement>('[data-ref]')];
+            // A label that would run past the ruler's end goes left of its tick
+            for (const label of all) label.toggleAttribute('data-flipped', label.offsetLeft + label.offsetWidth > el.clientWidth);
+            // offsetLeft ignores the flip's transform
+            const left = (label: HTMLElement) => label.offsetLeft - (label.hasAttribute('data-flipped') ? label.offsetWidth : 0);
+            all.sort((a, b) => left(a) - left(b));
             const shown: HTMLElement[] = [];
-            const clear = (label: HTMLElement) => shown.every((o) => label.offsetLeft + label.offsetWidth + 6 <= o.offsetLeft || o.offsetLeft + o.offsetWidth + 6 <= label.offsetLeft);
+            const clear = (label: HTMLElement) => shown.every((o) => left(label) + label.offsetWidth + 6 <= left(o) || left(o) + o.offsetWidth + 6 <= left(label));
             for (const label of [...all.filter((l) => !l.hasAttribute('data-minor')), ...all.filter((l) => l.hasAttribute('data-minor'))]) {
                 const crowded = !clear(label);
                 label.toggleAttribute('data-crowded', crowded);
@@ -156,7 +161,8 @@ function ScaleInput({ label, value, onChange, refs, range, readout, starType, si
                     aria-valuenow={Math.round(t * 100)}
                     tabIndex={0}
                 >
-                    {refs.map((r) => (
+                    {/* The range can be capped (a group's zone), leaving some refs beyond either end */}
+                    {refs.filter((r) => r.value >= range[0] && r.value <= range[1]).map((r) => (
                         <span key={r.key} data-ref data-minor={r.minor || undefined} className={styles.rulerRef} style={{ left: `${toT(r.value, range) * 100}%` }} title={r.label.replace('the ', '')}>{r.label.replace('the ', '')}</span>
                     ))}
                     <b style={{ left: `${t * 100}%` }} />
@@ -1599,7 +1605,7 @@ export function PairFlow({ store, onDone }: { store: Store; onDone: () => void }
     const [type, setType] = useState(stars ? 'red_dwarf' : 'rocky');
     const [radiusKm, setRadiusKm] = useState(() => vary(body && !stars ? body.radiusKm * 0.5 : 3000, SIZE_REFS.slice(1), SIZE_RANGE));
     const [apart, setApart] = useState(() => (stars ? vary(0.5, GROUP_STAR_REFS, GROUP_STAR_RANGE) : vary(20000, GROUP_PLANET_REFS, GROUP_PLANET_RANGE)));
-    const [both, setBoth] = useState(true);
+    const [wantBoth, setWantBoth] = useState(true);
     const [saving, setSaving] = useState(false);
     if (!place || !body) return null;
     const mine = massOf(place.bodies, body);
@@ -1609,15 +1615,27 @@ export function PairFlow({ store, onDone }: { store: Store; onDone: () => void }
     const share = theirs / Math.max(mine + theirs, 1e-9);
     // Group zone: the lighter one's orbit must stay inside the first body that will circle both
     const around = place.bodies.filter((k) => k.parentId === body.id);
-    // As ff-server's groupBody: a companion star never moves
-    const moving = both ? around.filter((k) => !stars || !isStarry(k)) : [];
-    const firstOut = Math.min(...moving.map((k) => k.orbit - (k.kind === 'belt' ? (k.width ?? 0) / 2 : 0)));
-    // What stays with the body circles only it, so the group must be far enough apart for it
-    const staying = around.filter((k) => !moving.includes(k)).map((k) => k.orbit + (k.kind === 'belt' ? (k.width ?? 0) / 2 : 0));
-    const apartLimit: [number, number] = [staying.length ? (Math.max(...staying) / ONE_OF_GROUP_SHARE) * 1.01 : 0, moving.length ? (firstOut * 0.99) / Math.max(share, 1 - share) : Infinity];
+    const outer = (k: Body) => k.orbit + (k.kind === 'belt' ? (k.width ?? 0) / 2 : 0);
+    const inner = (k: Body) => k.orbit - (k.kind === 'belt' ? (k.width ?? 0) / 2 : 0);
+    const limitFor = (circlingBoth: boolean): { staying: Body[]; limit: [number, number] } => {
+        // As ff-server's groupBody: a companion star never moves
+        const moving = circlingBoth ? around.filter((k) => !stars || !isStarry(k)) : [];
+        // What stays with the body circles only it, so the group must be far enough apart for it
+        const staying = around.filter((k) => !moving.includes(k));
+        return {
+            staying,
+            limit: [staying.length ? (Math.max(...staying.map(outer)) / ONE_OF_GROUP_SHARE) * 1.01 : 0, moving.length ? (Math.min(...moving.map(inner)) * 0.99) / Math.max(share, 1 - share) : Infinity],
+        };
+    };
     // What circles both needs the group close, what circles only one needs it wide: sometimes no distance does for both
-    const noRoom = apartLimit[0] >= apartLimit[1];
-    const apartRange = within(stars ? GROUP_STAR_RANGE : GROUP_PLANET_RANGE, apartLimit);
+    const ifBoth = limitFor(true);
+    const canBoth = ifBoth.limit[0] < ifBoth.limit[1];
+    const both = wantBoth && canBoth;
+    const blocker = canBoth ? undefined : ifBoth.staying.reduce((a, k) => (outer(k) > outer(a) ? k : a));
+    const apartLimit = both ? ifBoth.limit : limitFor(false).limit;
+    const usual = stars ? GROUP_STAR_RANGE : GROUP_PLANET_RANGE;
+    // A far companion can push the minimum past the usual range
+    const apartRange = within([usual[0], Math.max(usual[1], apartLimit[0] * 10)], apartLimit);
     const apartBounds = within(stars ? [0.001, 1e5] : [100, 1e9], apartLimit);
     const apartShown = clampTo(apart, apartBounds);
     const save = async () => {
@@ -1631,7 +1649,7 @@ export function PairFlow({ store, onDone }: { store: Store; onDone: () => void }
     return (
         <div className={styles.create}>
             <h3>Make {body.name} part of a binary</h3>
-            <p className={styles.muted}>The two will orbit a point between them, the heavier nearer; {stars ? 'its planets count from both' : 'they share one planet number'}.</p>
+            <p className={styles.muted}>The two will orbit a point between them, the heavier nearer{stars ? (both ? '; its planets count from both' : '') : '; they share one planet number'}.</p>
             <div className={styles.field}>
                 <input className={styles.nameInput} value={name} onChange={(e) => setName(e.target.value)} placeholder={`Its companion ${stars ? 'star' : 'planet'}`} aria-label='Name' maxLength={100} autoFocus />
                 {named.companion && (
@@ -1662,14 +1680,16 @@ export function PairFlow({ store, onDone }: { store: Store; onDone: () => void }
                 bounds={apartBounds}
                 readout={`${fmtNum(apartShown)} ${unit}`}
             />
-            <label className={styles.check}>
-                <input type='checkbox' checked={both} onChange={(e) => setBoth(e.target.checked)} />
-                {stars ? 'Its planets, belts and stations circle both stars' : 'Its moons, rings and stations circle both planets'}
-            </label>
-            {noRoom && <p className={styles.formError}>No distance works this way: the companion star already here stays with {body.name}, so the two must be at least {fmtNum(apartLimit[0])} {unit} apart, but what circles both leaves room for only {fmtNum(apartLimit[1])} {unit}. Untick the box above, or move one of them first.</p>}
+            <div>
+                <label className={styles.check}>
+                    <input type='checkbox' checked={both} disabled={!canBoth} aria-describedby={blocker && 'circle-both-why'} onChange={(e) => setWantBoth(e.target.checked)} />
+                    {stars ? 'Its planets, belts and stations circle both stars' : 'Its moons, rings and stations circle both planets'}
+                </label>
+                {blocker && <p id='circle-both-why' className={styles.checkWhy}>The new star has to be too far out for that, beyond {blocker.name}.</p>}
+            </div>
             {store.error && <p className={styles.formError} role='alert'>{store.error}</p>}
             <div className={styles.actions}>
-                <button type='button' className={styles.btn} disabled={saving || noRoom} onClick={save}>{saving ? 'Saving' : 'Done'}</button>
+                <button type='button' className={styles.btn} disabled={saving} onClick={save}>{saving ? 'Saving' : 'Done'}</button>
                 <button type='button' className={styles.btnQuiet} onClick={() => (store.clearError(), onDone())}>Cancel</button>
             </div>
         </div>
