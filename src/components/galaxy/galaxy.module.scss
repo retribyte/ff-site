@@ -1550,7 +1550,7 @@ button.fieldReadout {
 }
 
 .moonName {
-    font-size: 11px !important;
+    font-size: var(--moon-name, 11px) !important;
     fill: var(--map-muted) !important;
 }
 

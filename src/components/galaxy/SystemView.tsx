@@ -27,6 +27,42 @@ function lineage(bodies: Body[], body: Body): Body[] {
 const LOG_SIZE = 1 / Math.log(1.25);
 const bodyPx = (b: Body) => Math.max(b.kind === 'planet' ? 4 : 2.2, Math.min(26, Math.log(Math.max(b.radiusKm, 1) / 1000) * LOG_SIZE));
 const MOON_GAP = 11;
+/** Shrinks with the count, so the outermost of n sits at √n gaps rather than n. */
+const moonGap = (count: number) => MOON_GAP / Math.sqrt(Math.max(1, count));
+/** km: a ring this wide, or wider, fills its lane. */
+const FULL_RING_KM = 65000;
+/** Between a ring and the orbits or disc beside it. */
+const RING_PAD = 0.75;
+const PLANET_PAD = 2;
+/** A ring that would leave less than this bare on each side fills its lane instead. */
+const RING_SNAP = 1;
+/** A ringed innermost lane is at least this wide, since the planet's padding comes out of it. */
+const INNER_LANE = 7;
+
+/** Moons and stations each take a slot; a ring lies in the lane inside the next one out. Rings past the last moon share one more slot. */
+function moonLanes(kids: Body[]) {
+    const moons = kids.filter((k) => k.kind !== 'belt');
+    const ringsIn: Body[][] = Array.from({ length: moons.length + 1 }, () => []);
+    for (const b of kids) if (b.kind === 'belt') ringsIn[moons.filter((m) => m.orbit < b.orbit).length].push(b);
+    const slots = moons.length + (ringsIn[moons.length].length ? 1 : 0);
+    const gap = moonGap(slots);
+    const first = ringsIn[0].length ? Math.max(gap, INNER_LANE) : gap;
+    /** Px past the planet's disc. */
+    const slotAt = (slot: number) => first + gap * slot;
+    const band = (ring: Body) => {
+        const lane = ringsIn.findIndex((l) => l.includes(ring));
+        const rings = ringsIn[lane];
+        const from = lane ? slotAt(lane - 1) + RING_PAD : PLANET_PAD;
+        const share = (slotAt(lane) - RING_PAD - from) / rings.length;
+        const px = Math.max(1, share * Math.min(1, (ring.width ?? 0) / FULL_RING_KM));
+        return { mid: from + share * (rings.indexOf(ring) + 0.5), px: (share - px) / 2 < RING_SNAP ? share : px };
+    };
+    return { moons, gap, slotAt, extent: slots ? slotAt(slots - 1) : 0, band, ringed: kids.length > moons.length };
+}
+
+const MOON_NAME_PX = 11;
+/** Gentler than `moonGap`, to stay readable. The phone layout can't zoom, so its names stop shrinking sooner. */
+const moonNamePx = (count: number, inline: boolean) => Math.max(inline ? 9 : 6, MOON_NAME_PX / Math.max(1, count) ** 0.25);
 const PART_GAP = 4;
 const SAT_GAP = 13;
 const COMPANION_SCALE = 0.75;
@@ -270,7 +306,7 @@ function SystemDiagram({ place, selBodyId, onSelect, onEdit, onAdd, onBack, onFi
     };
     const reach = (p: Body) => {
         const { kids, inner } = slotParts(p);
-        return inner + kids.length * MOON_GAP + 6;
+        return inner + moonLanes(kids).extent + 6;
     };
     const companionParts = (b: Body) => {
         const group = componentsOf(place.bodies, b);
@@ -633,6 +669,7 @@ function SystemDiagram({ place, selBodyId, onSelect, onEdit, onAdd, onBack, onFi
                     const pr = ring.px;
                     const zone = host ? zoneOf(p.orbit, host) : ZONES[2];
                     const { group, kids, partPx, groupR, inner } = slotParts(p, pr);
+                    const { moons, gap, slotAt, extent, band, ringed } = moonLanes(kids);
                     return (
                         <g key={p.id} className={cx(styles.orb, selBodyId === p.id && styles.orbSelected)} onClick={(e) => (e.stopPropagation(), onSelect(p.id))} onDoubleClick={() => onEdit(p.id)}>
                             <circle cx={c.x} cy={c.y} r={r} className={styles.orbitLine} style={{ stroke: zone.color }} />
@@ -665,30 +702,35 @@ function SystemDiagram({ place, selBodyId, onSelect, onEdit, onAdd, onBack, onFi
                             )}
                             {/* Inline: names beside the bodies, since the next orbits are above and below */}
                             {inline ? (
-                                <text x={bx - inner - kids.length * MOON_GAP - 10} y={by + 5} textAnchor='end'>{group.length && p.unnamed ? group.map((k) => k.name).join(' & ') : p.name}</text>
+                                <text x={bx - inner - extent - 10} y={by + 5} textAnchor='end'>{group.length && p.unnamed ? group.map((k) => k.name).join(' & ') : p.name}</text>
                             ) : (
-                                <text x={bx} y={by - inner - 8 - kids.length * MOON_GAP} textAnchor='middle'>{group.length && p.unnamed ? group.map((k) => k.name).join(' & ') : p.name}</text>
+                                <text x={bx} y={by - inner - 8 - extent} textAnchor='middle'>{group.length && p.unnamed ? group.map((k) => k.name).join(' & ') : p.name}</text>
                             )}
-                            {kids.map((m, j) => {
-                                const mr = inner + MOON_GAP * (j + 1);
+                            {/* Rings first, so moons pass over them */}
+                            {[...kids.filter((m) => m.kind === 'belt'), ...moons].map((m) => {
+                                const row = moons.indexOf(m);
+                                const mr = inner + slotAt(row);
                                 const [mx, my] = [0, 0];
                                 const on = selBodyId === m.id;
-                                const moonPx = Math.min(bodyPx(m), MOON_GAP / 2);
+                                const moonPx = Math.min(bodyPx(m), MOON_GAP / 2, gap * 0.8);
                                 if (m.kind === 'belt') {
+                                    const { mid, px } = band(m);
                                     return (
                                         <g key={m.id} className={cx(styles.orb, on && styles.orbSelected)} style={{ color: bodyColor(m) }} onClick={(e) => (e.stopPropagation(), onSelect(m.id))} onDoubleClick={(e) => (e.stopPropagation(), onEdit(m.id))}>
-                                            <circle cx={bx} cy={by} r={mr} className={styles.ringBand} />
-                                            <circle cx={bx} cy={by} r={mr} className={styles.orbitHit} style={{ strokeWidth: MOON_GAP * 0.8 }} />
+                                            <circle cx={bx} cy={by} r={inner + mid} className={styles.ringBand} style={{ strokeWidth: px }} />
+                                            <circle cx={bx} cy={by} r={inner + mid} className={styles.orbitHit} style={{ strokeWidth: Math.max(px, gap * 0.5) }} />
                                         </g>
                                     );
                                 }
-                                const row = kids.slice(0, j).filter((kid) => kid.kind !== 'belt').length;
-                                const rows = kids.filter((kid) => kid.kind !== 'belt').length;
+                                const rows = moons.length;
+                                const namePx = moonNamePx(rows, inline);
+                                const rowPx = namePx * (13 / MOON_NAME_PX);
+                                const nameStyle = { '--moon-name': `${namePx}px` } as React.CSSProperties;
                                 return (
                                     <g key={m.id} className={cx(styles.orb, on && styles.orbSelected)} onClick={(e) => (e.stopPropagation(), onSelect(m.id))} onDoubleClick={(e) => (e.stopPropagation(), onEdit(m.id))}>
                                         <circle cx={bx} cy={by} r={mr} className={styles.orbitLine} />
-                                        <circle cx={bx} cy={by} r={mr} className={styles.orbitHit} style={{ strokeWidth: MOON_GAP * 0.8 }} />
-                                      <g className={styles.mover} {...mover(`moon${m.id}`, inline ? held(0, 0, mr, 0) : round(0, 0, mr, angle(p.id, j + 1), moonMonth(m)))}>
+                                        <circle cx={bx} cy={by} r={mr} className={styles.orbitHit} style={{ strokeWidth: gap * (ringed ? 0.4 : 0.8) }} />
+                                      <g className={styles.mover} {...mover(`moon${m.id}`, inline ? held(0, 0, mr, 0) : round(0, 0, mr, angle(p.id, row + 1), moonMonth(m)))}>
                                         {m.kind === 'station' ? (
                                             <rect x={mx - 3} y={my - 3} width='6' height='6' fill={bodyColor(m)} transform={`rotate(45 ${mx} ${my})`} />
                                         ) : (
@@ -702,9 +744,9 @@ function SystemDiagram({ place, selBodyId, onSelect, onEdit, onAdd, onBack, onFi
                                         )}
                                       </g>
                                         {inline ? (
-                                            <text x={bx + inner + MOON_GAP * kids.length + 10} y={by + 4 + (row - (rows - 1) / 2) * 13} textAnchor='start' className={cx(styles.moonName, on && styles.moonNameOn)}>{m.name}</text>
+                                            <text x={bx + inner + extent + 10} y={by + namePx * 0.36 + (row - (rows - 1) / 2) * rowPx} textAnchor='start' style={nameStyle} className={cx(styles.moonName, on && styles.moonNameOn)}>{m.name}</text>
                                         ) : (
-                                            <text x={bx} y={by + inner + MOON_GAP * kids.length + 14 + row * 13} textAnchor='middle' className={cx(styles.moonName, on && styles.moonNameOn)}>{m.name}</text>
+                                            <text x={bx} y={by + inner + extent + 3 + namePx + row * rowPx} textAnchor='middle' style={nameStyle} className={cx(styles.moonName, on && styles.moonNameOn)}>{m.name}</text>
                                         )}
                                     </g>
                                 );
