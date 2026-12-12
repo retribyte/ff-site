@@ -370,7 +370,7 @@ export default function MapApp({ places, start }: { places: ApiPlace[]; start: A
             {creating && (
                 <div className={cx(styles.cModalWrap, store.placing && styles.tucked)} onMouseDown={(e) => e.target === e.currentTarget && !store.placing && setCreating(null)}>
                     <div className={cx('pixel-panel', styles.cModal)} role='dialog' aria-modal='true'>
-                        {creating.kind === 'pair' ? <PairFlow store={store} onDone={() => setCreating(null)} /> : <CreateFlow store={store} {...creating} kind={creating.kind} onDone={() => setCreating(null)} />}
+                        {creating.kind === 'group' ? <PairFlow store={store} onDone={() => setCreating(null)} /> : <CreateFlow store={store} {...creating} kind={creating.kind} onDone={() => setCreating(null)} />}
                     </div>
                 </div>
             )}

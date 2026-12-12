@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { childrenInOrder, designate, pairZoneLimits, feederOf, freeBand, hasDisk, hostOf, starDrawPx, isMainSequence, lumOf, mainSequenceType, massOf, letters, MOON_ORBIT_REFS, ORBIT_REFS, roman, SIZE_REFS, vary, type Body, type BodyKind, type Ref } from './data';
+import { childrenInOrder, designate, groupLabel, groupMembers, groupWith, groupWord, groupZoneLimits, feederOf, freeBand, hasDisk, hostOf, starDrawPx, isMainSequence, lumOf, mainSequenceType, massOf, letters, MOON_ORBIT_REFS, ORBIT_REFS, roman, SIZE_REFS, vary, type Body, type BodyKind, type Ref } from './data';
 
 let nextId = 1;
 function body(kind: BodyKind, parentId: number | null, orbit: number, extra: Partial<Body> = {}): Body {
@@ -80,33 +80,33 @@ describe('designate with several stars', () => {
     it('letters a companion star and counts its planets apart from the primary\'s', () => {
         const a = body('star', null, 0, { ...named('Gemella'), type: 'sunlike' });
         const a1 = body('planet', a.id, 1);
-        const pair = body('barycenter', a.id, 3, { type: 'planets' });
-        const big = body('planet', pair.id, 150000, { radiusKm: 60000, type: 'gas' });
-        const small = body('planet', pair.id, 300000, { radiusKm: 30000, type: 'ice' });
-        const pairMoon = body('moon', pair.id, 900000);
+        const group = body('barycenter', a.id, 3, { type: 'planets' });
+        const big = body('planet', group.id, 150000, { radiusKm: 60000, type: 'gas' });
+        const small = body('planet', group.id, 300000, { radiusKm: 30000, type: 'ice' });
+        const groupMoon = body('moon', group.id, 900000);
         const b = body('star', a.id, 40, { type: 'red_dwarf' });
         const b1 = body('planet', b.id, 0.5);
         const b2 = body('planet', b.id, 2);
         const belt = body('belt', b.id, 1.2, { width: 0.4 });
         const dock = body('station', b.id, 0.3, { ...named('Dock'), builtYear: 3016, iteration: 2 });
-        const out = designate([a, a1, pair, big, small, pairMoon, b, b1, b2, belt, dock], 'Gemella');
+        const out = designate([a, a1, group, big, small, groupMoon, b, b1, b2, belt, dock], 'Gemella');
         const byId = Object.fromEntries(out.map((x) => [x.id, x]));
         expect(byId[a.id].gu).toBe('Gemella-A');
         expect(byId[b.id].gu).toBe('Gemella-B');
         expect(byId[b.id].name).toBe('Gemella-B');
         expect(byId[a1.id].gu).toBe('Gemella-A-1');
-        expect(byId[pair.id].gu).toBe('Gemella-A-2-AB');
+        expect(byId[group.id].gu).toBe('Gemella-A-2-AB');
         expect([byId[big.id].gu, byId[small.id].gu]).toEqual(['Gemella-A-2-A', 'Gemella-A-2-B']);
-        expect(byId[pairMoon.id].gu).toBe('Gemella-A-2-ABa');
+        expect(byId[groupMoon.id].gu).toBe('Gemella-A-2-ABa');
         expect([byId[b1.id].gu, byId[b2.id].gu]).toEqual(['Gemella-B-1', 'Gemella-B-2']);
         expect(byId[belt.id].gu).toBe('Gemella-B-II');
         expect(byId[dock.id].gu).toBe('Gemella-B.3016-02');
-        // Each pair's reach and colors, for drawing it
-        expect(byId[pair.id].radiusKm).toBe(330000);
-        expect(byId[pair.id].pairColors).toHaveLength(2);
+        // Each group's reach and colors, for drawing it
+        expect(byId[group.id].radiusKm).toBe(330000);
+        expect(byId[group.id].groupColors).toHaveLength(2);
     });
 
-    it('names a pair of stars by both letters, the heavier A, and counts the planets round both', () => {
+    it('names a group of stars by both letters, the heavier A, and counts the planets round both', () => {
         const duo = body('barycenter', null, 0, { type: 'stars' });
         const red = body('star', duo.id, 0.12, { type: 'red_dwarf' });
         const orange = body('star', duo.id, 0.05, { type: 'orange' });
@@ -198,11 +198,11 @@ describe('star mass', () => {
         const hole = body('star', null, 0, { type: 'black_hole', massSun: 1e-6 });
         expect(hostOf([hole], hole)).toEqual({ lum: 0, mass: 1e-6, hole: true });
     });
-    it('weighs a pair of stars as the sum of their set masses', () => {
-        const pair = body('barycenter', null, 0, { type: 'stars' });
-        const a = body('star', pair.id, 0.2, { type: 'sunlike', massSun: 1.1 });
-        const b = body('star', pair.id, 0.3, { type: 'red_dwarf' });
-        expect(massOf([pair, a, b], pair)).toBeCloseTo(1.4);
+    it('weighs a group of stars as the sum of their set masses', () => {
+        const group = body('barycenter', null, 0, { type: 'stars' });
+        const a = body('star', group.id, 0.2, { type: 'sunlike', massSun: 1.1 });
+        const b = body('star', group.id, 0.3, { type: 'red_dwarf' });
+        expect(massOf([group, a, b], group)).toBeCloseTo(1.4);
     });
     it('draws a black hole by its mass, in log steps between a floor and a ceiling; other stars by type', () => {
         expect(starDrawPx({ type: 'black_hole' })).toBe(20);
@@ -219,12 +219,12 @@ describe('accretion disks', () => {
         expect(hasDisk([sgr], sgr)).toBe(true);
         const lone = body('star', null, 0, { type: 'black_hole' });
         expect(hasDisk([lone], lone)).toBe(false);
-        // One of a pair with a star
-        const pair = body('barycenter', null, 0, { type: 'stars' });
-        const hole = body('star', pair.id, 0.1, { type: 'black_hole' });
-        const sun = body('star', pair.id, 0.2, { type: 'sunlike' });
-        expect(hasDisk([pair, hole, sun], hole)).toBe(true);
-        expect(hasDisk([pair, hole, sun], sun)).toBe(false);
+        // One of a group with a star
+        const group = body('barycenter', null, 0, { type: 'stars' });
+        const hole = body('star', group.id, 0.1, { type: 'black_hole' });
+        const sun = body('star', group.id, 0.2, { type: 'sunlike' });
+        expect(hasDisk([group, hole, sun], hole)).toBe(true);
+        expect(hasDisk([group, hole, sun], sun)).toBe(false);
         // A star going round it, or it going round a star
         const host = body('star', null, 0, { type: 'black_hole' });
         const companion = body('star', host.id, 40, { type: 'red_dwarf' });
@@ -233,16 +233,16 @@ describe('accretion disks', () => {
         const round = body('star', star.id, 40, { type: 'black_hole' });
         expect(hasDisk([star, round], round)).toBe(true);
         // Another black hole feeds nothing
-        const twin = body('star', pair.id, 0.2, { type: 'black_hole' });
-        expect(hasDisk([pair, hole, twin], hole)).toBe(false);
+        const twin = body('star', group.id, 0.2, { type: 'black_hole' });
+        expect(hasDisk([group, hole, twin], hole)).toBe(false);
     });
 
-    it('lists a pair before what circles it, but a companion star by its orbit', () => {
-        const pair = body('barycenter', null, 0, { type: 'stars' });
-        const b = body('star', pair.id, 23, { type: 'blue_giant', letter: 'B' });
-        const a = body('star', pair.id, 0.2, { type: 'black_hole', letter: 'A' });
-        const planet = body('planet', pair.id, 4.4, { type: 'gas' });
-        expect(childrenInOrder([pair, planet, b, a], pair.id)).toEqual([a, b, planet]);
+    it('lists a group before what circles it, but a companion star by its orbit', () => {
+        const group = body('barycenter', null, 0, { type: 'stars' });
+        const b = body('star', group.id, 23, { type: 'blue_giant', letter: 'B' });
+        const a = body('star', group.id, 0.2, { type: 'black_hole', letter: 'A' });
+        const planet = body('planet', group.id, 4.4, { type: 'gas' });
+        expect(childrenInOrder([group, planet, b, a], group.id)).toEqual([a, b, planet]);
         const sun = body('star', null, 0, { type: 'sunlike' });
         const inner = body('planet', sun.id, 1, { type: 'rocky' });
         const companion = body('star', sun.id, 40, { type: 'red_dwarf' });
@@ -251,63 +251,63 @@ describe('accretion disks', () => {
         expect(childrenInOrder([sun, outer, companion, inner], null)).toEqual([sun]);
     });
 
-    it('keeps a pair inside what circles it, and that outside the pair', () => {
-        const pair = body('barycenter', null, 0, { type: 'stars' });
-        const a = body('star', pair.id, 0.01, { type: 'black_hole' });
-        const b = body('star', pair.id, 0.2, { type: 'blue_giant' });
-        const planet = body('planet', pair.id, 4.39, { type: 'gas' });
-        const all = [pair, a, b, planet];
-        // One of the pair stays inside the first planet
-        expect(pairZoneLimits(all, b, pair)[0]).toBe(0);
-        expect(pairZoneLimits(all, b, pair)[1]).toBeCloseTo(4.39 * 0.99);
+    it('keeps a group inside what circles it, and that outside the group', () => {
+        const group = body('barycenter', null, 0, { type: 'stars' });
+        const a = body('star', group.id, 0.01, { type: 'black_hole' });
+        const b = body('star', group.id, 0.2, { type: 'blue_giant' });
+        const planet = body('planet', group.id, 4.39, { type: 'gas' });
+        const all = [group, a, b, planet];
+        // One of the group stays inside the first planet
+        expect(groupZoneLimits(all, b, group)[0]).toBe(0);
+        expect(groupZoneLimits(all, b, group)[1]).toBeCloseTo(4.39 * 0.99);
         // The planet stays outside the farther star
-        expect(pairZoneLimits(all, planet, pair)[0]).toBeCloseTo(0.2 * 1.01);
+        expect(groupZoneLimits(all, planet, group)[0]).toBeCloseTo(0.2 * 1.01);
         // A belt's inner edge (`BodyFields` adds the width)
-        expect(pairZoneLimits(all, { kind: 'belt', type: 'rocky', width: 1 }, pair)[0]).toBeCloseTo(0.2 * 1.01 + 0.5);
-        // An inner pair reaches its orbit plus its own farther star's
-        const inner = body('barycenter', pair.id, 1, { type: 'stars' });
+        expect(groupZoneLimits(all, { kind: 'belt', type: 'rocky', width: 1 }, group)[0]).toBeCloseTo(0.2 * 1.01 + 0.5);
+        // An inner group reaches its orbit plus its own farther star's
+        const inner = body('barycenter', group.id, 1, { type: 'stars' });
         const c = body('star', inner.id, 0.5, { type: 'orange' });
         const d = body('star', inner.id, 0.3, { type: 'red_dwarf' });
-        const withInner = [pair, a, inner, c, d, planet];
-        expect(pairZoneLimits(withInner, planet, pair)[0]).toBeCloseTo(1.5 * 1.01);
-        expect(pairZoneLimits(withInner, inner, pair)[1]).toBeCloseTo(4.39 * 0.99 - 0.5);
+        const withInner = [group, a, inner, c, d, planet];
+        expect(groupZoneLimits(withInner, planet, group)[0]).toBeCloseTo(1.5 * 1.01);
+        expect(groupZoneLimits(withInner, inner, group)[1]).toBeCloseTo(4.39 * 0.99 - 0.5);
         // Nothing limits a body round a single star
         const sun = body('star', null, 0, { type: 'sunlike' });
-        expect(pairZoneLimits([sun, planet], planet, sun)).toEqual([0, Infinity]);
+        expect(groupZoneLimits([sun, planet], planet, sun)).toEqual([0, Infinity]);
     });
 
-    it("keeps what circles one of a pair within a third of the pair's distance", () => {
-        const pair = body('barycenter', null, 0, { type: 'stars' });
-        const a = body('star', pair.id, 1, { type: 'blue_giant' });
-        const b = body('star', pair.id, 8, { type: 'white' });
+    it("keeps what circles one of a group within a third of the group's distance", () => {
+        const group = body('barycenter', null, 0, { type: 'stars' });
+        const a = body('star', group.id, 1, { type: 'blue_giant' });
+        const b = body('star', group.id, 8, { type: 'white' });
         const planet = body('planet', a.id, 2);
-        const all = [pair, a, b, planet];
-        expect(pairZoneLimits(all, planet, a)).toEqual([0, expect.closeTo(3 * 0.99)]);
+        const all = [group, a, b, planet];
+        expect(groupZoneLimits(all, planet, a)).toEqual([0, expect.closeTo(3 * 0.99)]);
         // The stars stay at least three times the planet's orbit apart
-        expect(pairZoneLimits(all, b, pair)[0]).toBeCloseTo(6 * 1.01 - 1);
+        expect(groupZoneLimits(all, b, group)[0]).toBeCloseTo(6 * 1.01 - 1);
         // A planet circling both stars is not limited by it
-        expect(pairZoneLimits(all, body('planet', pair.id, 71.7), pair)[1]).toBe(Infinity);
-        // Round an inner pair that is one of the outer pair's stars
-        const inner = body('barycenter', pair.id, 1, { type: 'stars' });
-        const withInner = [pair, inner, body('star', inner.id, 0.1), body('star', inner.id, 0.1), b];
-        expect(pairZoneLimits(withInner, { kind: 'planet', type: 'rocky' }, inner)[1]).toBeCloseTo(3 * 0.99);
-        // Round one planet of a pair, in km
+        expect(groupZoneLimits(all, body('planet', group.id, 71.7), group)[1]).toBe(Infinity);
+        // Round an inner group that is one of the outer group's stars
+        const inner = body('barycenter', group.id, 1, { type: 'stars' });
+        const withInner = [group, inner, body('star', inner.id, 0.1), body('star', inner.id, 0.1), b];
+        expect(groupZoneLimits(withInner, { kind: 'planet', type: 'rocky' }, inner)[1]).toBeCloseTo(3 * 0.99);
+        // Round one planet of a group, in km
         const planets = body('barycenter', null, 0, { type: 'planets' });
         const p1 = body('planet', planets.id, 30000);
         const p2 = body('planet', planets.id, 60000);
         const moon = body('moon', p1.id, 20000);
         const twins = [planets, p1, p2, moon];
-        expect(pairZoneLimits(twins, moon, p1)[1]).toBeCloseTo(30000 * 0.99);
-        expect(pairZoneLimits(twins, p2, planets)[0]).toBeCloseTo(60000 * 1.01 - 30000);
+        expect(groupZoneLimits(twins, moon, p1)[1]).toBeCloseTo(30000 * 0.99);
+        expect(groupZoneLimits(twins, p2, planets)[0]).toBeCloseTo(60000 * 1.01 - 30000);
     });
 
     it('feeds a black hole from its nearest star only', () => {
-        const pair = body('barycenter', null, 0, { type: 'stars' });
-        const hole = body('star', pair.id, 0.1, { type: 'black_hole' });
-        const partner = body('star', pair.id, 0.2, { type: 'blue_giant' });
+        const group = body('barycenter', null, 0, { type: 'stars' });
+        const hole = body('star', group.id, 0.1, { type: 'black_hole' });
+        const partner = body('star', group.id, 0.2, { type: 'blue_giant' });
         const far = body('star', hole.id, 30, { type: 'red_dwarf' });
-        // The pair partner beats a star going round it
-        expect(feederOf([pair, hole, partner, far], hole)).toBe(partner);
+        // The group partner beats a star going round it
+        expect(feederOf([group, hole, partner, far], hole)).toBe(partner);
         // Without a partner, the nearest of the stars going round it
         const host = body('star', null, 0, { type: 'black_hole' });
         const near = body('star', host.id, 2, { type: 'orange' });
@@ -317,7 +317,7 @@ describe('accretion disks', () => {
         const sun = body('star', null, 0, { type: 'orange' });
         const round = body('star', sun.id, 40, { type: 'black_hole' });
         expect(feederOf([sun, round], round)).toBe(sun);
-        // In a pair of pairs, the nearest star of the other pair
+        // In a group of groups, the nearest star of the other group
         const outer = body('barycenter', null, 0, { type: 'stars' });
         const lone = body('star', outer.id, 5, { type: 'black_hole' });
         const inner = body('barycenter', outer.id, 5, { type: 'stars' });
@@ -354,5 +354,40 @@ describe('freeBand', () => {
     it('ignores stations and other stars\' bodies', () => {
         const other = body('star', null, 0);
         expect(freeBand([star, other, body('station', star.id, 1), body('planet', other.id, 1)], star.id, [0.95, 1.5])).toEqual([0.95, 1.5]);
+    });
+});
+
+describe('groups', () => {
+    it('has a word for two to nine members and a number beyond', () => {
+        expect([2, 3, 4, 5, 6, 7, 8, 9].map(groupWord)).toEqual(['binary', 'ternary', 'quaternary', 'quinary', 'senary', 'septenary', 'octonary', 'nonary']);
+        expect([1, 10, 12].map(groupWord)).toEqual(['1-group', '10-group', '12-group']);
+    });
+
+    it('counts every star, in inner groups and orbiting members too', () => {
+        const outer = body('barycenter', null, 0, { type: 'stars', unnamed: true });
+        const a = body('star', outer.id, 5);
+        const inner = body('barycenter', outer.id, 5, { type: 'stars', unnamed: true });
+        const [b, c] = [body('star', inner.id, 0.1), body('star', inner.id, 0.1)];
+        const d = body('star', a.id, 1);
+        const out = designate([outer, a, inner, b, c, d, body('planet', a.id, 0.1)], null);
+        const by = (x: Body) => out.find((k) => k.id === x.id)!;
+        expect(groupLabel(by(outer))).toBe('Quaternary star');
+        expect(groupLabel(by(inner))).toBe('Binary star');
+        expect(by(outer).name).toBe('Unnamed quaternary star');
+        expect(groupMembers(out, by(outer)).map((k) => k.id).sort()).toEqual([a.id, b.id, c.id, d.id].sort());
+        expect(groupWith(out, by(b))?.id).toBe(inner.id);
+        expect(groupWith(out, by(inner))?.id).toBe(outer.id);
+        // It orbits a member; it is not one
+        expect(groupWith(out, by(d))).toBeUndefined();
+    });
+
+    it('measures what circles one of three to the nearest other, as ff-server does', () => {
+        const trio = body('barycenter', null, 0, { type: 'stars' });
+        const [a, b, c] = [1, 8, 3].map((orbit) => body('star', trio.id, orbit));
+        const planet = body('planet', a.id, 1.3);
+        expect(groupZoneLimits([trio, a, b, c, planet], planet, a)[1]).toBeCloseTo((4 / 3) * 0.99);
+        // Moving the third star, or adding it, keeps it three times the planet's orbit from the first
+        expect(groupZoneLimits([trio, a, b, c, planet], c, trio)[0]).toBeCloseTo(3.9 * 1.01 - 1);
+        expect(groupZoneLimits([trio, a, b, planet], { kind: 'star', type: 'orange' }, trio)[0]).toBeCloseTo(3.9 * 1.01 - 1);
     });
 });

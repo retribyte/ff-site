@@ -79,7 +79,8 @@ Next.js lore archive and authoring UI for a sci-fi TTRPG campaign, consuming the
   - `data.ts`: frame math, regions, designations (`designate`; rules in the workspace's
     `wiki/reports/astronomical-designations.md`), reference scales and physics. Its key
     lists must match ff-server's `galaxy.validation.ts`. Rules duplicated server-side,
-    kept in step: `satelliteRange` = `checkClearance`, `pairZoneLimits` = `checkPairZone`.
+    kept in step: `satelliteRange` = `checkClearance`, `groupZoneLimits` = `checkGroupZone` and
+    `checkOneOfGroupZone`.
   - `store.ts`: places stay in step with ff-server through `/site/ff/galaxy`. The edit
     panel sends nothing until Save, and unsaved edits confirm before being discarded.
   - Members never type raw numbers: sizes and orbits are picked against reference bodies,

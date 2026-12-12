@@ -31,18 +31,20 @@ export interface Body {
     sub?: number;
     /** Set by `designate`. */
     letter?: string;
+    /** Barycenters: how many stars or planets are in the group, those of inner groups included. Set by `designate`. */
+    members?: number;
     /** Barycenters: heaviest first. Set by `designate`. */
-    pairColors?: string[];
+    groupColors?: string[];
     /** GU designation, e.g. Sol-3, Sol-3a, Sol-V, Sol-3.3016-02. Set by `designate`. */
     gu: string;
     parentId: number | null;
     /** star: key of STAR_TYPES. barycenter: 'stars' or 'planets'. planet/moon/station: key of COMPOSITIONS. */
     type: string;
-    /** km. Stars use their type's. Barycenters: the pair's reach, set by `designate`. */
+    /** km. Stars use their type's. Barycenters: the group's reach, set by `designate`. */
     radiusKm: number;
     /** Stars: in Suns; null = the type's default (`starMass`). */
     massSun?: number | null;
-    /** AU around a star or star pair, km otherwise (`unitOf`); belts: the band's middle. */
+    /** AU around a star or star group, km otherwise (`unitOf`); belts: the band's middle. */
     orbit: number;
     /** Belts: in the orbit's unit. */
     width?: number;
@@ -244,50 +246,62 @@ const byOrbit = (a: Body, b: Body) => a.orbit - b.orbit || a.id - b.id;
 export const isStarry = (b: Body) => b.kind === 'star' || (b.kind === 'barycenter' && b.type === 'stars');
 export const isSlot = (b: Body) => b.kind === 'planet' || (b.kind === 'barycenter' && b.type === 'planets');
 export const componentsOf = (bodies: Body[], b: Body) => (b.kind !== 'barycenter' ? [] : bodies.filter((k) => k.parentId === b.id && (b.type === 'stars' ? isStarry(k) : k.kind === 'planet')));
-/** A barycenter's pair leads even when its orbits are wider than a planet circling both; the rest go outward by orbit. */
+const GROUP_WORDS = ['binary', 'ternary', 'quaternary', 'quinary', 'senary', 'septenary', 'octonary', 'nonary'];
+/** 2 -> binary, 9 -> nonary, 12 -> 12-group. Counts every member, not just the companions. */
+export const groupWord = (members: number) => GROUP_WORDS[members - 2] ?? `${members}-group`;
+/** "Ternary star"; `b` is a barycenter. */
+export const groupLabel = (b: { type: string; members?: number }) => `${groupWord(b.members ?? 2).replace(/^./, (c) => c.toUpperCase())} ${b.type === 'stars' ? 'star' : 'planet'}`;
+/** Every star in a group of stars, whether in an inner group or orbiting a member; the planets of a group of planets. */
+export function groupMembers(bodies: Body[], b: Body): Body[] {
+    const starsIn = (parent: Body): Body[] => bodies.filter((k) => k.parentId === parent.id && isStarry(k)).flatMap((k) => (k.kind === 'star' ? [k, ...starsIn(k)] : starsIn(k)));
+    return b.type === 'stars' ? starsIn(b) : componentsOf(bodies, b);
+}
+/** The group a body belongs to as a member, if any. */
+export function groupWith(bodies: Body[], b: Body): Body | undefined {
+    const parent = bodies.find((p) => p.id === b.parentId);
+    return parent && componentsOf(bodies, parent).some((k) => k.id === b.id) ? parent : undefined;
+}
+/** A barycenter's group leads even when its orbits are wider than a planet circling all of it; the rest go outward by orbit. */
 export function childrenInOrder(bodies: Body[], parentId: number | null): Body[] {
     const parent = parentId == null ? undefined : bodies.find((b) => b.id === parentId);
-    const pair = new Set(parent ? componentsOf(bodies, parent).map((k) => k.id) : []);
+    const group = new Set(parent ? componentsOf(bodies, parent).map((k) => k.id) : []);
     return bodies
         .filter((b) => b.parentId === parentId)
-        .sort((a, b) => +!pair.has(a.id) - +!pair.has(b.id) || (pair.has(a.id) ? (a.letter ?? '').localeCompare(b.letter ?? '') : 0) || a.orbit - b.orbit);
+        .sort((a, b) => +!group.has(a.id) - +!group.has(b.id) || (group.has(a.id) ? (a.letter ?? '').localeCompare(b.letter ?? '') : 0) || a.orbit - b.orbit);
 }
-/** Around a barycenter, its pair orbits inside everything else. Kept 1% clear so a slider end is never refused (ff-server: `checkPairZone`). */
-/** Anything circling only one of a pair stays within this share of the distance between the two. Must match ONE_OF_PAIR_SHARE in ff-server's galaxy.validation.ts. */
-export const ONE_OF_PAIR_SHARE = 1 / 3;
+/** Around a barycenter, its group orbits inside everything else. Kept 1% clear so a slider end is never refused (ff-server: `checkGroupZone`). */
+/** Anything circling only one member of a group stays within this share of that member's distance to the nearest other. Must match ONE_OF_GROUP_SHARE in ff-server's galaxy.validation.ts. */
+export const ONE_OF_GROUP_SHARE = 1 / 3;
 
 type ZoneSelf = { id?: number; kind: BodyKind; type: string; width?: number | null };
 
-/** Includes ff-server's `checkOneOfPairZone`, which is kept in step with it. */
-export function pairZoneLimits(bodies: Body[], self: ZoneSelf, parent: Body | undefined): [number, number] {
-    const [lo, hi] = aroundPair(bodies, self, parent);
-    const [lo2, hi2] = aroundOneOfPair(bodies, self, parent);
+/** Includes ff-server's `checkOneOfGroupZone`, which is kept in step with it. */
+export function groupZoneLimits(bodies: Body[], self: ZoneSelf, parent: Body | undefined): [number, number] {
+    const [lo, hi] = aroundGroup(bodies, self, parent);
+    const [lo2, hi2] = aroundOneOfGroup(bodies, self, parent);
     return [Math.max(lo, lo2), Math.min(hi, hi2)];
 }
 
-const memberOf = (pair: Body) => (k: { kind: BodyKind; type: string }) => (pair.type === 'stars' ? isStarry(k as Body) : k.kind === 'planet');
+const memberOf = (group: Body) => (k: { kind: BodyKind; type: string }) => (group.type === 'stars' ? isStarry(k as Body) : k.kind === 'planet');
 
-function aroundOneOfPair(bodies: Body[], self: ZoneSelf, parent: Body | undefined): [number, number] {
+function aroundOneOfGroup(bodies: Body[], self: ZoneSelf, parent: Body | undefined): [number, number] {
     if (!parent) return [0, Infinity];
-    const membersOf = (pair: Body) => bodies.filter((k) => k.parentId === pair.id && memberOf(pair)(k));
-    const isPair = (b: Body | undefined): b is Body => b?.kind === 'barycenter';
-    const ownPairMember = isPair(parent) && memberOf(parent)(self);
-    const outerPair = bodies.find((b) => b.id === parent.parentId);
-    if (!ownPairMember && isPair(outerPair) && memberOf(outerPair)(parent)) {
-        const apart = membersOf(outerPair).reduce((sum, m) => sum + m.orbit, 0);
-        return [0, apart * ONE_OF_PAIR_SHARE * 0.99 - (self.width ?? 0) / 2];
+    const isGroup = (b: Body | undefined): b is Body => b?.kind === 'barycenter';
+    const othersIn = (group: Body, id: number | undefined) => bodies.filter((k) => k.parentId === group.id && k.id !== id && memberOf(group)(k));
+    if (!(isGroup(parent) && memberOf(parent)(self))) {
+        const outerGroup = bodies.find((b) => b.id === parent.parentId);
+        if (!isGroup(outerGroup) || !memberOf(outerGroup)(parent)) return [0, Infinity];
+        const nearest = Math.min(...othersIn(outerGroup, parent.id).map((o) => parent.orbit + o.orbit));
+        return [0, nearest * ONE_OF_GROUP_SHARE * 0.99 - (self.width ?? 0) / 2];
     }
-    if (!ownPairMember || self.id === undefined) return [0, Infinity];
-    const members = membersOf(parent);
-    const partner = members.find((m) => m.id !== self.id);
-    if (!partner) return [0, Infinity];
     const outer = (o: Body) => o.orbit + (o.kind === 'belt' ? (o.width ?? 0) / 2 : 0);
-    const circling = members.flatMap((m) => bodies.filter((k) => k.parentId === m.id && !(isPair(m) && memberOf(m)(k))));
-    if (!circling.length) return [0, Infinity];
-    return [Math.max(0, (Math.max(...circling.map(outer)) / ONE_OF_PAIR_SHARE) * 1.01 - partner.orbit), Infinity];
+    const reach = (m: Body) => Math.max(0, ...bodies.filter((k) => k.parentId === m.id && !(isGroup(m) && memberOf(m)(k))).map(outer));
+    const me = bodies.find((b) => b.id === self.id);
+    const own = me ? reach(me) : 0;
+    return [Math.max(0, ...othersIn(parent, self.id).map((o) => (Math.max(own, reach(o)) / ONE_OF_GROUP_SHARE) * 1.01 - o.orbit).filter((lo) => lo > 0)), Infinity];
 }
 
-function aroundPair(bodies: Body[], self: ZoneSelf, parent: Body | undefined): [number, number] {
+function aroundGroup(bodies: Body[], self: ZoneSelf, parent: Body | undefined): [number, number] {
     if (parent?.kind !== 'barycenter') return [0, Infinity];
     const isMember = (k: { kind: BodyKind; type: string }) => (parent.type === 'stars' ? isStarry(k as Body) : k.kind === 'planet');
     const reach = (m: Body): number => m.orbit + (m.kind === 'barycenter' ? Math.max(0, ...componentsOf(bodies, m).map(reach)) : 0);
@@ -303,13 +317,13 @@ function aroundPair(bodies: Body[], self: ZoneSelf, parent: Body | undefined): [
     if (!members.length) return [0, Infinity];
     return [Math.max(...members.map(reach)) * 1.01 + (self.kind === 'belt' ? (self.width ?? 0) / 2 : 0), Infinity];
 }
-/** Suns for a star or a pair of stars, Earths for anything else (a pair of planets: both). */
+/** Suns for a star or a group of stars, Earths for anything else (a group of planets: all of them). */
 export function massOf(bodies: Body[], b: Body): number {
     if (b.kind === 'star') return starMass(b.type, b.massSun);
     if (b.kind === 'barycenter') return componentsOf(bodies, b).reduce((sum, k) => sum + massOf(bodies, k), 0);
     return massEarths(b);
 }
-/** Suns' worth of light: a star's, or both of a pair's. */
+/** Suns' worth of light: a star's, or all of a group's. */
 export function lumOf(bodies: Body[], b: Body): number {
     if (b.kind === 'star') return starLum(b.type, b.massSun);
     return componentsOf(bodies, b).reduce((sum, k) => sum + lumOf(bodies, k), 0);
@@ -339,8 +353,8 @@ export function designate(bodies: Body[], systemName: string | null = null): Bod
         bodies.filter((k) => k.parentId === b.id && isStarry(k)).sort(b.kind === 'barycenter' ? heaviest : byOrbit).forEach(visit);
     };
     if (root && multi) visit(root);
-    const pairLetters = (b: Body): string => [...componentsOf(bodies, b).map((k) => (k.kind === 'star' ? (starLetter.get(k.id) ?? '') : pairLetters(k))).join('')].sort().join('');
-    const prefix = (p: Body) => (!multi ? stem : `${stem}-${p.kind === 'star' ? starLetter.get(p.id) : pairLetters(p)}`);
+    const groupLetters = (b: Body): string => [...componentsOf(bodies, b).map((k) => (k.kind === 'star' ? (starLetter.get(k.id) ?? '') : groupLetters(k))).join('')].sort().join('');
+    const prefix = (p: Body) => (!multi ? stem : `${stem}-${p.kind === 'star' ? starLetter.get(p.id) : groupLetters(p)}`);
 
     const belts = (parent: Body, parentGu: string, owned: { orbit: number; num: number }[]) => {
         const zones = new Map<number, Body[]>();
@@ -373,7 +387,7 @@ export function designate(bodies: Body[], systemName: string | null = null): Bod
     };
     for (const p of bodies.filter(isStarry)) {
         const pre = prefix(p);
-        if (multi) out.set(p.id, { num: 0, letter: p.kind === 'star' ? starLetter.get(p.id) : pairLetters(p), gu: pre });
+        if (multi) out.set(p.id, { num: 0, letter: p.kind === 'star' ? starLetter.get(p.id) : groupLetters(p), gu: pre });
         let n = 0;
         const owned: { orbit: number; num: number }[] = [];
         for (const slot of bodies.filter((b) => b.parentId === p.id && isSlot(b)).sort(byOrbit)) {
@@ -384,10 +398,10 @@ export function designate(bodies: Body[], systemName: string | null = null): Bod
                 satellites(slot, `${pre}-${n}`);
                 continue;
             }
-            const pair = componentsOf(bodies, slot).sort(heaviest);
-            const gu = `${pre}-${n}-${pair.map((_, i) => upper(i + 1)).join('')}`;
+            const group = componentsOf(bodies, slot).sort(heaviest);
+            const gu = `${pre}-${n}-${group.map((_, i) => upper(i + 1)).join('')}`;
             out.set(slot.id, { num: n, gu });
-            pair.forEach((c, i) => {
+            group.forEach((c, i) => {
                 out.set(c.id, { num: n, letter: upper(i + 1), gu: `${pre}-${n}-${upper(i + 1)}` });
                 satellites(c, `${pre}-${n}-${upper(i + 1)}`);
             });
@@ -397,14 +411,14 @@ export function designate(bodies: Body[], systemName: string | null = null): Bod
         belts(p, pre, owned);
     }
     const unnamed = (b: Body, d: { gu: string; ring?: boolean }) =>
-        d.gu || (b.kind === 'star' ? 'Unnamed star' : b.kind === 'barycenter' ? 'Unnamed pair' : `Unnamed ${b.kind === 'belt' ? (d.ring ? 'ring' : 'belt') : b.kind}`);
+        d.gu || (b.kind === 'star' ? 'Unnamed star' : b.kind === 'barycenter' ? `Unnamed ${groupLabel({ type: b.type, members: groupMembers(bodies, b).length }).toLowerCase()}` : `Unnamed ${b.kind === 'belt' ? (d.ring ? 'ring' : 'belt') : b.kind}`);
     return bodies.map((b) => {
         const d = { ...(out.get(b.id) ?? { num: 0, gu: '' }) };
         if (anonymous) d.gu = '';
         const reach = b.kind === 'barycenter' ? Math.max(0, ...componentsOf(bodies, b).map((k) => (b.type === 'stars' ? k.orbit * AU_KM : k.orbit + k.radiusKm))) : b.radiusKm;
         const lead = (k: Body): Body => (k.kind === 'barycenter' ? (componentsOf(bodies, k).sort(heaviest).map(lead)[0] ?? k) : k);
-        const pairColors = b.kind === 'barycenter' ? componentsOf(bodies, b).sort(heaviest).map((k) => bodyColor(lead(k))) : undefined;
-        return { ...b, num: d.num, sub: d.sub, letter: d.letter, gu: d.gu, ring: d.ring, radiusKm: reach, pairColors, name: b.unnamed ? unnamed(b, d) : b.name };
+        const groupColors = b.kind === 'barycenter' ? componentsOf(bodies, b).sort(heaviest).map((k) => bodyColor(lead(k))) : undefined;
+        return { ...b, num: d.num, sub: d.sub, letter: d.letter, gu: d.gu, ring: d.ring, radiusKm: reach, members: b.kind === 'barycenter' ? groupMembers(bodies, b).length : undefined, groupColors, name: b.unnamed ? unnamed(b, d) : b.name };
     });
 }
 
@@ -747,19 +761,19 @@ export const MOON_ORBIT_REFS: Ref[] = [
 export const MOON_ORBIT_RANGE: [number, number] = [5000, 4000000];
 
 /** AU */
-export const PAIR_STAR_REFS: Ref[] = [
-    { key: 'close', label: 'a close pair', value: 0.05 },
+export const GROUP_STAR_REFS: Ref[] = [
+    { key: 'close', label: 'a close binary', value: 0.05 },
     { key: 'mercury', label: "Mercury's orbit", value: 0.39 },
     { key: 'earth', label: "Earth's orbit", value: 1 },
     { key: 'alphacen', label: 'Alpha Centauri A and B', value: 23 },
 ];
-export const PAIR_STAR_RANGE: [number, number] = [0.01, 1000];
+export const GROUP_STAR_RANGE: [number, number] = [0.01, 1000];
 /** km */
-export const PAIR_PLANET_REFS: Ref[] = [
+export const GROUP_PLANET_REFS: Ref[] = [
     { key: 'pluto', label: 'Pluto and Charon', value: 19600 },
     { key: 'luna', label: 'Earth and the Moon', value: 384400 },
 ];
-export const PAIR_PLANET_RANGE: [number, number] = [2000, 5000000];
+export const GROUP_PLANET_RANGE: [number, number] = [2000, 5000000];
 
 export const BELT_TYPES = ['rocky', 'ice'];
 /** AU */
@@ -819,7 +833,7 @@ export function hasDisk(bodies: Body[], b: Body): boolean {
     if (b.kind !== 'star' || b.type !== 'black_hole') return false;
     return starMass(b.type, b.massSun) >= SUPERMASSIVE_SUNS || !!feederOf(bodies, b);
 }
-/** Only the nearest star feeds: pair partner, else nearest satellite star, else the star it orbits. */
+/** Only the nearest star feeds: group partner, else nearest satellite star, else the star it orbits. */
 export function feederOf(bodies: Body[], b: Body): Body | undefined {
     if (b.kind !== 'star' || b.type !== 'black_hole') return undefined;
     const nearest = (ks: Body[]) => ks.filter((k) => k.kind === 'star' && k.type !== 'black_hole').sort((x, y) => x.orbit - y.orbit)[0];

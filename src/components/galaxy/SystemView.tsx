@@ -4,10 +4,10 @@
 import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
 import {
     COMPOSITIONS, STAR_TYPES, ZONES,
-    bodyColor, componentsOf, describeSize, fmtNum, gravityG, habAU, habitability, hostOf, isSlot, isStarry, lumOf, massEarths, massOf, starDrawPx, hasDisk, feederOf, DISK_REACH, orbitAU, primaryOf, regionLabel, sectorOf, systemName, unitOf, yearDays, zoneOf,
+    bodyColor, componentsOf, describeSize, fmtNum, gravityG, habAU, habitability, groupLabel, groupWord, hostOf, isSlot, isStarry, lumOf, massEarths, massOf, starDrawPx, hasDisk, feederOf, DISK_REACH, orbitAU, primaryOf, regionLabel, sectorOf, systemName, unitOf, yearDays, zoneOf,
 } from './data';
 import type { Body, Place } from './data';
-import { BodyFields, BodyIcon, ColorField, EditButtons, BodyName, SystemDot, BodyPortrait, BodyTexture, BodyTree, DeleteButton, designation, kindLabel, pairOf, RenameRow, TextFields, Travelogue, Writeup, placeTitle } from './parts';
+import { BodyFields, BodyIcon, ColorField, EditButtons, BodyName, SystemDot, BodyPortrait, BodyTexture, BodyTree, DeleteButton, designation, kindLabel, memberNames, RenameRow, TextFields, Travelogue, Writeup, placeTitle } from './parts';
 import type { CreateKind, PlanetSlot } from './parts';
 import type { Store } from './store';
 import { AccretionDisk, GasStream } from './AccretionDisk';
@@ -30,8 +30,8 @@ const MOON_GAP = 11;
 const PART_GAP = 4;
 const SAT_GAP = 13;
 const COMPANION_SCALE = 0.75;
-/** Seconds; a pair of planets takes half. */
-const PAIR_SECONDS = 24;
+/** Seconds; a group of planets takes half. */
+const GROUP_SECONDS = 24;
 const PLANET_FILL = 0.85;
 const GAP_REACH = 11;
 /** The band is drawn no wider than twice this. */
@@ -258,24 +258,24 @@ function SystemDiagram({ place, selBodyId, onSelect, onEdit, onAdd, onBack, onFi
     const starPx = core.length ? coreR + Math.max(...core.map(coreReach)) : typePx(star);
     const maxR = inline ? Hh - 120 : Math.min(W - inset, Hh) / 2 - 40;
     const slotParts = (p: Body, pr?: number) => {
-        const pair = p.kind === 'barycenter' ? componentsOf(place.bodies, p).sort((a, b) => b.radiusKm - a.radiusKm) : [];
-        const kids = pair.length ? kidsOf(p.id).filter((k) => !pair.includes(k)) : kidsOf(p.id);
-        const discPx = pair.length ? Math.max(...pair.map(bodyPx)) : bodyPx(p);
+        const group = p.kind === 'barycenter' ? componentsOf(place.bodies, p).sort((a, b) => b.radiusKm - a.radiusKm) : [];
+        const kids = group.length ? kidsOf(p.id).filter((k) => !group.includes(k)) : kidsOf(p.id);
+        const discPx = group.length ? Math.max(...group.map(bodyPx)) : bodyPx(p);
         const partPx = (k: Body) => Math.max(2.5, Math.min(bodyPx(k), pr ?? discPx));
         const extent = (k: Body) => partPx(k) + kidsOf(k.id).length * PART_GAP;
-        const widest = pair.length ? Math.max(...pair.map(extent)) : 0;
-        const pairR = pair.length ? widest + 1.5 : 0;
-        const inner = pair.length ? pairR + widest : (pr ?? discPx);
-        return { pair, kids, discPx, partPx, pairR, inner };
+        const widest = group.length ? Math.max(...group.map(extent)) : 0;
+        const groupR = group.length ? widest + 1.5 : 0;
+        const inner = group.length ? groupR + widest : (pr ?? discPx);
+        return { group, kids, discPx, partPx, groupR, inner };
     };
     const reach = (p: Body) => {
         const { kids, inner } = slotParts(p);
         return inner + kids.length * MOON_GAP + 6;
     };
     const companionParts = (b: Body) => {
-        const pair = componentsOf(place.bodies, b);
-        const px = b.kind === 'star' ? typePx(b) * COMPANION_SCALE : Math.max(...pair.map((k) => typePx(k) * COMPANION_SCALE * 0.7), 8) * 1.8;
-        return { pair, px, sats: kidsOf(b.id).filter((k) => !pair.includes(k)) };
+        const group = componentsOf(place.bodies, b);
+        const px = b.kind === 'star' ? typePx(b) * COMPANION_SCALE : Math.max(...group.map((k) => typePx(k) * COMPANION_SCALE * 0.7), 8) * 1.8;
+        return { group, px, sats: kidsOf(b.id).filter((k) => !group.includes(k)) };
     };
     const companionReach = (b: Body) => {
         const { px, sats } = companionParts(b);
@@ -360,7 +360,7 @@ function SystemDiagram({ place, selBodyId, onSelect, onEdit, onAdd, onBack, onFi
         }
         return null;
     };
-    const pairStream = (members: Body[], cx0: number, cy0: number, rr: number, at: (j: number) => number, still: (j: number) => number, sizeOf: (k: Body) => number, seconds: number) => {
+    const groupStream = (members: Body[], cx0: number, cy0: number, rr: number, at: (j: number) => number, still: (j: number) => number, sizeOf: (k: Body) => number, seconds: number) => {
         const fed = fedWithin(members);
         if (!fed) return null;
         const pos = (k: Body): Point => {
@@ -413,7 +413,7 @@ function SystemDiagram({ place, selBodyId, onSelect, onEdit, onAdd, onBack, onFi
     );
     const glowStars = [...core, ...companions].flatMap((b) => (b.kind === 'star' ? [b] : componentsOf(place.bodies, b).filter((k) => k.kind === 'star')));
     const moonMonth = (m: Body) => Math.max(3, Math.min(24, MONTH_SECONDS * Math.sqrt(m.orbit / 384400)));
-    /** What circles only one of a pair, in rings round it that travel with it. */
+    /** What circles only one of a group, in rings round it that travel with it. */
     const partSats = (k: Body, kr: number) =>
         ownSats(k).map((m, mi) => {
             const sr = kr + PART_GAP * (mi + 1);
@@ -505,7 +505,7 @@ function SystemDiagram({ place, selBodyId, onSelect, onEdit, onAdd, onBack, onFi
                 )}
                 {root && core.length > 0 && (
                     <g className={cx(styles.orb, selBodyId === root.id && styles.orbSelected)} onClick={(e) => (e.stopPropagation(), onSelect(root.id))} onDoubleClick={() => onEdit(root.id)}>
-                        <circle cx={c.x} cy={c.y} r={starPx + 6} className={styles.pairRing} />
+                        <circle cx={c.x} cy={c.y} r={starPx + 6} className={styles.groupRing} />
                         <circle cx={c.x} cy={c.y} r={coreR} className={styles.orbitLine} style={{ pointerEvents: 'none' }} />
                         <path d={`M${c.x - 4} ${c.y}h8M${c.x} ${c.y - 4}v8`} stroke='currentColor' strokeWidth='1.2' opacity='0.6' pointerEvents='none' />
                         {core.map((k, j) => {
@@ -513,14 +513,14 @@ function SystemDiagram({ place, selBodyId, onSelect, onEdit, onAdd, onBack, onFi
                             const px = k.kind === 'star' ? typePx(k) * 0.8 : 10;
                             return partner(
                                 k,
-                                mover(`core${k.id}`, inline ? held(c.x, c.y, coreR, Math.PI + at) : round(c.x, c.y, coreR, at, PAIR_SECONDS)),
+                                mover(`core${k.id}`, inline ? held(c.x, c.y, coreR, Math.PI + at) : round(c.x, c.y, coreR, at, GROUP_SECONDS)),
                                 <>
                                     {k.kind === 'star' ? starDisc(k, 0, 0, px, `galaxy-glow-${k.id}`) : <g transform='translate(-8 -8)'><BodyIcon body={k} size={16} /></g>}
                                     {partSats(k, px)}
                                 </>,
                             );
                         })}
-                        {pairStream(
+                        {groupStream(
                             core,
                             c.x,
                             c.y,
@@ -528,7 +528,7 @@ function SystemDiagram({ place, selBodyId, onSelect, onEdit, onAdd, onBack, onFi
                             (j) => j * ((2 * Math.PI) / core.length) + angle(place.id, 0),
                             (j) => Math.PI + j * ((2 * Math.PI) / core.length) + angle(place.id, 0),
                             (k) => (k.kind === 'star' ? typePx(k) * 0.8 : 10),
-                            PAIR_SECONDS,
+                            GROUP_SECONDS,
                         )}
                         {besideStar ? (
                             <text x={c.x - starPx - 12} y={c.y + 22} textAnchor='end' className={styles.starName}>{root.name}</text>
@@ -542,26 +542,26 @@ function SystemDiagram({ place, selBodyId, onSelect, onEdit, onAdd, onBack, onFi
                     const p = ring.planet;
                     if (ring.companion) {
                         const b = ring.companion;
-                        const { pair, px, sats } = companionParts(b);
+                        const { group, px, sats } = companionParts(b);
                         return (
                             <g key={b.id} className={cx(styles.orb, selBodyId === b.id && styles.orbSelected)} onClick={(e) => (e.stopPropagation(), onSelect(b.id))} onDoubleClick={() => onEdit(b.id)}>
-                                <circle cx={c.x} cy={c.y} r={r} className={styles.orbitLine} style={{ stroke: bodyColor(pair[0] ?? b), strokeDasharray: '2 4' }} />
+                                <circle cx={c.x} cy={c.y} r={r} className={styles.orbitLine} style={{ stroke: bodyColor(group[0] ?? b), strokeDasharray: '2 4' }} />
                                 <circle cx={c.x} cy={c.y} r={r} className={styles.orbitHit} />
                               <g className={styles.mover} {...mover(`companion${b.id}`, inline ? held(c.x, c.y, r, Math.PI / 2) : round(c.x, c.y, r, angle(place.id, i + 50), companionYear(b)))}>
                                 {b.kind === 'star' ? (
                                     starDisc(b, 0, 0, px, `galaxy-glow-${b.id}`)
                                 ) : (
                                     <>
-                                        <circle cx={0} cy={0} r={px + 4} className={styles.pairRing} />
+                                        <circle cx={0} cy={0} r={px + 4} className={styles.groupRing} />
                                         <circle cx={0} cy={0} r={px / 2} className={styles.orbitLine} style={{ pointerEvents: 'none' }} />
-                                        {pair.map((k, j) =>
+                                        {group.map((k, j) =>
                                             partner(
                                                 k,
-                                                mover(`pair${k.id}`, inline ? held(0, 0, px / 2, j * Math.PI) : round(0, 0, px / 2, j * ((2 * Math.PI) / pair.length), PAIR_SECONDS)),
+                                                mover(`group${k.id}`, inline ? held(0, 0, px / 2, j * ((2 * Math.PI) / group.length)) : round(0, 0, px / 2, j * ((2 * Math.PI) / group.length), GROUP_SECONDS)),
                                                 k.kind === 'star' ? starDisc(k, 0, 0, Math.max(3, typePx(k) * COMPANION_SCALE * 0.6), `galaxy-glow-${k.id}`) : <g transform='translate(-6 -6)'><BodyIcon body={k} size={12} /></g>,
                                             ),
                                         )}
-                                        {pairStream(pair, 0, 0, px / 2, (j) => j * ((2 * Math.PI) / pair.length), (j) => j * Math.PI, (k) => Math.max(3, typePx(k) * COMPANION_SCALE * 0.6), PAIR_SECONDS)}
+                                        {groupStream(group, 0, 0, px / 2, (j) => j * ((2 * Math.PI) / group.length), (j) => j * ((2 * Math.PI) / group.length), (k) => Math.max(3, typePx(k) * COMPANION_SCALE * 0.6), GROUP_SECONDS)}
                                     </>
                                 )}
                                 {sats.map((m, j) => {
@@ -632,13 +632,13 @@ function SystemDiagram({ place, selBodyId, onSelect, onEdit, onAdd, onBack, onFi
                     const [bx, by] = [0, 0];
                     const pr = ring.px;
                     const zone = host ? zoneOf(p.orbit, host) : ZONES[2];
-                    const { pair, kids, partPx, pairR, inner } = slotParts(p, pr);
+                    const { group, kids, partPx, groupR, inner } = slotParts(p, pr);
                     return (
                         <g key={p.id} className={cx(styles.orb, selBodyId === p.id && styles.orbSelected)} onClick={(e) => (e.stopPropagation(), onSelect(p.id))} onDoubleClick={() => onEdit(p.id)}>
                             <circle cx={c.x} cy={c.y} r={r} className={styles.orbitLine} style={{ stroke: zone.color }} />
                             <circle cx={c.x} cy={c.y} r={r} className={styles.orbitHit} />
                           <g className={styles.mover} {...mover(`planet${p.id}`, inline ? held(c.x, c.y, r, Math.PI / 2) : round(c.x, c.y, r, angle(place.id, i), planetYear(i)))}>
-                            {pair.length === 0 ? (
+                            {group.length === 0 ? (
                                 <>
                                     <circle cx={bx} cy={by} r={pr} fill={bodyColor(p)} />
                                     <BodyTexture body={p} x={bx} y={by} r={pr} />
@@ -646,13 +646,13 @@ function SystemDiagram({ place, selBodyId, onSelect, onEdit, onAdd, onBack, onFi
                                 </>
                             ) : (
                                 <>
-                                    <circle cx={0} cy={0} r={inner + 3} className={styles.pairRing} />
-                                    <circle cx={0} cy={0} r={pairR} className={styles.orbitLine} style={{ pointerEvents: 'none' }} />
-                                    {pair.map((k, j) => {
+                                    <circle cx={0} cy={0} r={inner + 3} className={styles.groupRing} />
+                                    <circle cx={0} cy={0} r={groupR} className={styles.orbitLine} style={{ pointerEvents: 'none' }} />
+                                    {group.map((k, j) => {
                                         const kr = partPx(k);
                                         return partner(
                                             k,
-                                            mover(`pair${k.id}`, inline ? held(0, 0, pairR, j * Math.PI) : round(0, 0, pairR, j * ((2 * Math.PI) / pair.length), PAIR_SECONDS / 2)),
+                                            mover(`group${k.id}`, inline ? held(0, 0, groupR, j * ((2 * Math.PI) / group.length)) : round(0, 0, groupR, j * ((2 * Math.PI) / group.length), GROUP_SECONDS / 2)),
                                             <>
                                                 <circle cx={0} cy={0} r={kr} fill={bodyColor(k)} className={styles.partDisc} />
                                                 <BodyTexture body={k} x={0} y={0} r={kr} />
@@ -665,9 +665,9 @@ function SystemDiagram({ place, selBodyId, onSelect, onEdit, onAdd, onBack, onFi
                             )}
                             {/* Inline: names beside the bodies, since the next orbits are above and below */}
                             {inline ? (
-                                <text x={bx - inner - kids.length * MOON_GAP - 10} y={by + 5} textAnchor='end'>{pair.length && p.unnamed ? pair.map((k) => k.name).join(' & ') : p.name}</text>
+                                <text x={bx - inner - kids.length * MOON_GAP - 10} y={by + 5} textAnchor='end'>{group.length && p.unnamed ? group.map((k) => k.name).join(' & ') : p.name}</text>
                             ) : (
-                                <text x={bx} y={by - inner - 8 - kids.length * MOON_GAP} textAnchor='middle'>{pair.length && p.unnamed ? pair.map((k) => k.name).join(' & ') : p.name}</text>
+                                <text x={bx} y={by - inner - 8 - kids.length * MOON_GAP} textAnchor='middle'>{group.length && p.unnamed ? group.map((k) => k.name).join(' & ') : p.name}</text>
                             )}
                             {kids.map((m, j) => {
                                 const mr = inner + MOON_GAP * (j + 1);
@@ -774,14 +774,14 @@ function Telemetry({ place, body }: { place: Place; body: Body }) {
         const lum = lumOf(place.bodies, body);
         return (
             <div className={styles.telemetry}>
-                <Row label='Kind' value={body.kind === 'star' ? (type?.label ?? 'Star') : 'Pair of stars'} />
-                {body.kind === 'barycenter' && <Row label='The pair' value={pairOf(place, body)} />}
+                <Row label='Kind' value={body.kind === 'star' ? (type?.label ?? 'Star') : groupLabel(body)} />
+                {body.kind === 'barycenter' && <Row label={`The ${groupWord(body.members ?? 2)}`} value={memberNames(place, body)} />}
                 {lum > 0 && <Row label='Brightness' value={lum >= 0.95 && lum <= 1.05 ? 'like the Sun' : `${fmtNum(lum)} times the Sun`} />}
                 <Row label='Mass' value={`${fmtNum(massOf(place.bodies, body))} Suns`} />
                 {parent && <Row label='Orbits' value={`${parent.name} at ${fmtNum(body.orbit)} AU`} />}
                 {host && !host.hole && <Row label='Temperate orbit' value={`about ${fmtNum(habAU(host) * 1.1)} AU out`} />}
                 <Row label='Planets' value={around.filter(isSlot).length} />
-                {around.some(isStarry) && <Row label='Companion stars' value={around.filter((b) => isStarry(b) && !componentsOf(place.bodies, body).includes(b)).length} />}
+                {body.kind === 'star' && around.some(isStarry) && <Row label='Companion stars' value={around.filter(isStarry).length} />}
                 <Row label='Belts' value={around.filter((b) => b.kind === 'belt').length} />
             </div>
         );
@@ -789,8 +789,8 @@ function Telemetry({ place, body }: { place: Place; body: Body }) {
     if (body.kind === 'barycenter') {
         return (
             <div className={styles.telemetry}>
-                <Row label='Kind' value='Pair of planets' />
-                <Row label='The pair' value={pairOf(place, body)} />
+                <Row label='Kind' value={groupLabel(body)} />
+                <Row label={`The ${groupWord(body.members ?? 2)}`} value={memberNames(place, body)} />
                 <Row label='Mass' value={`${fmtNum(massOf(place.bodies, body))} Earths`} />
                 <Row label='Orbits' value={`${parent?.name ?? 'nothing'} at ${fmtNum(body.orbit)} AU`} />
                 {host && (
@@ -883,9 +883,9 @@ export default function SystemView({ store, place, onAdd }: { store: Store; plac
     const shortcuts: { label: string; kind: CreateKind }[] = !body
         ? []
         : isStarry(body)
-          ? [{ label: '+ Planet', kind: 'planet' }, { label: '+ Belt', kind: 'belt' }, ...(pairable ? [{ label: 'Make it a pair', kind: 'pair' as const }] : [])]
+          ? [{ label: '+ Planet', kind: 'planet' }, { label: '+ Belt', kind: 'belt' }, { label: '+ Companion star', kind: pairable ? 'group' : 'companion' }]
           : isSlot(body)
-            ? [{ label: '+ Moon', kind: 'moon' }, { label: '+ Ring', kind: 'belt' }, ...(pairable ? [{ label: 'Make it a pair', kind: 'pair' as const }] : [])]
+            ? [{ label: '+ Moon', kind: 'moon' }, { label: '+ Ring', kind: 'belt' }, { label: '+ Companion planet', kind: pairable ? 'group' : 'planet' }]
             : body.kind === 'moon'
               ? [{ label: '+ Ring', kind: 'belt' }]
               : [];
@@ -970,7 +970,7 @@ export default function SystemView({ store, place, onAdd }: { store: Store; plac
                         <div className={styles.telemetry}>
                             <Row label='Region' value={regionLabel(place, 'full')} />
                             <Row label='Position' value={place.precision === 'region' ? 'not pinned down' : sectorOf(place.pos)} />
-                            <Row label={root?.kind === 'barycenter' ? 'Stars' : 'Star'} value={root?.kind === 'barycenter' ? pairOf(place, root) : (STAR_TYPES[root?.type ?? '']?.label ?? 'none')} />
+                            <Row label={root?.kind === 'barycenter' ? 'Stars' : 'Star'} value={root?.kind === 'barycenter' ? memberNames(place, root) : (STAR_TYPES[root?.type ?? '']?.label ?? 'none')} />
                             {place.bodies.filter((b) => b.kind === 'star').length > 1 && <Row label='Stars in all' value={place.bodies.filter((b) => b.kind === 'star').length} />}
                             <Row label='Planets' value={planets.length} />
                             <Row label='Moons and stations' value={place.bodies.filter((b) => b.kind === 'moon' || b.kind === 'station').length} />

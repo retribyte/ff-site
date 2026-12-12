@@ -313,15 +313,15 @@
 .orb {
     cursor: pointer;
 
-    // A stroke, not a glow filter (a blur per frame). Skipped while a pair partner is hovered: that lights the partner alone.
+    // A stroke, not a glow filter (a blur per frame). Skipped while a group partner is hovered: that lights the partner alone.
     &:hover:not(:has(.part:hover)) > .orbitLine {
         opacity: 1;
         stroke-width: 3;
     }
 
     // Excludes belt/ring circles (they'd get white outlines) and black hole parts (it lands on the disk picture's hard inner edge)
-    &:hover > circle:not(.orbitLine):not(.orbitHit):not(.starGlow):not(.beltBand):not(.beltDots):not(.ringBand):not(.pairRing):not(.diskShadow):not(.photonRing),
-    &:hover > .mover > circle:not(.ringBand):not(.starGlow):not(.pairRing),
+    &:hover > circle:not(.orbitLine):not(.orbitHit):not(.starGlow):not(.beltBand):not(.beltDots):not(.ringBand):not(.groupRing):not(.diskShadow):not(.photonRing),
+    &:hover > .mover > circle:not(.ringBand):not(.starGlow):not(.groupRing),
     &:hover > .mover > rect {
         stroke: rgba(255, 255, 255, 0.85);
         stroke-width: 2;
@@ -342,8 +342,8 @@
     }
 }
 
-// The transparent fill is the pair's hit area, under the partners.
-.pairRing {
+// The transparent fill is the group's hit area, under the partners.
+.groupRing {
     fill: transparent;
     stroke: transparent;
     stroke-width: 2;
@@ -351,13 +351,13 @@
     pointer-events: all;
 }
 
-.orb:hover:not(:has(.part:hover)) > .pairRing,
-.orb:hover:not(:has(.part:hover)) > .mover > .pairRing {
+.orb:hover:not(:has(.part:hover)) > .groupRing,
+.orb:hover:not(:has(.part:hover)) > .mover > .groupRing {
     stroke: rgba(255, 255, 255, 0.85);
 }
 
-.orbSelected > .pairRing,
-.orbSelected > .mover > .pairRing {
+.orbSelected > .groupRing,
+.orbSelected > .mover > .groupRing {
     stroke: var(--map-nav);
     stroke-width: 2.5;
 }

@@ -1,7 +1,7 @@
 // Most systems are named only for their planets ("Gelfi" for Gelfi-2), so a system yields to
 // the bodies in it unless it is notable itself.
 
-import { COMPOSITIONS, LANDMARK_CATEGORIES, REGIONS, STAR_TYPES, placeTitle, regionAt, starOf } from './data';
+import { COMPOSITIONS, LANDMARK_CATEGORIES, REGIONS, STAR_TYPES, groupLabel, placeTitle, regionAt, starOf } from './data';
 import type { Body, Place, RegionKey } from './data';
 
 export interface Hit {
@@ -91,7 +91,7 @@ export function bodyWhat(b: Body): string {
     if (b.kind === 'moon') return comp && b.type !== 'gas' ? `${comp} moon` : 'Moon';
     if (b.kind === 'station') return 'Station';
     if (b.kind === 'belt') return b.ring ? 'Ring' : b.type === 'ice' ? 'Ice belt' : 'Asteroid belt';
-    if (b.kind === 'barycenter') return b.type === 'stars' ? 'Pair of stars' : 'Pair of planets';
+    if (b.kind === 'barycenter') return groupLabel(b);
     return 'Star';
 }
 

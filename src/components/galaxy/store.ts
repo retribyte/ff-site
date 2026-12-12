@@ -401,9 +401,9 @@ export function useGalaxyStore(initial: ApiPlace[], start: Address) {
             await refreshPlace(placeId);
             return made.id;
         },
-        /** POST /bodies/:id/pair */
-        async pairBody(placeId: number, bodyId: number, pair: { orbit: number; companion: Record<string, unknown>; circumbinary: boolean }): Promise<boolean> {
-            const place = await attempt(() => call<ApiPlace>('POST', `/bodies/${bodyId}/pair`, pair));
+        /** POST /bodies/:id/group: makes a binary. */
+        async groupBody(placeId: number, bodyId: number, group: { orbit: number; companion: Record<string, unknown>; circumbinary: boolean }): Promise<boolean> {
+            const place = await attempt(() => call<ApiPlace>('POST', `/bodies/${bodyId}/group`, group));
             if (!place) return false;
             await refreshPlace(placeId);
             return true;

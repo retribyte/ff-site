@@ -10,8 +10,8 @@ import { decodeEntities } from '@/lib/html';
 import { seasonOrder } from '@/lib/seasons';
 import { isValidSlug, slugify } from '@/lib/slug';
 import {
-    childrenInOrder, pairZoneLimits, BELT_TYPES, BELT_WIDTH_RANGE, MOON_ORBIT_RANGE, PAIR_PLANET_RANGE, PAIR_PLANET_REFS, PAIR_STAR_RANGE, PAIR_STAR_REFS, BELT_WIDTH_REFS, COMPOSITIONS, LANDMARK_CATEGORIES, MOON_ORBIT_REFS, ONE_OF_PAIR_SHARE, ORBIT_RANGE, ORBIT_REFS, REGIONS, RING_WIDTH_RANGE, RING_WIDTH_REFS, SIZE_RANGE, SIZE_REFS, STAR_TYPES, ZONES,
-    beltDraft, beltWidthMax, bodyColor, landColor, describeSize, fmtNum, freeBand, fromT, fullAddress, gravityG, habAU, lifted, planetNumber, randomPointIn, regionAt, regionLabel, letters, ringRange, roman, satelliteRange, stationMark, wouldBe, wouldPair, hostOf, isSlot, isStarry, massOf, massEarths, orbitAU, isMainSequence, mainSequenceType, starHost, starMass, starMassBounds, starDrawPx, primaryOf, unitOf, sectorOf, toT, vary, yearDays, zoneOf, placeTitle,
+    childrenInOrder, groupZoneLimits, BELT_TYPES, BELT_WIDTH_RANGE, MOON_ORBIT_RANGE, GROUP_PLANET_RANGE, GROUP_PLANET_REFS, GROUP_STAR_RANGE, GROUP_STAR_REFS, BELT_WIDTH_REFS, COMPOSITIONS, LANDMARK_CATEGORIES, MOON_ORBIT_REFS, ONE_OF_GROUP_SHARE, ORBIT_RANGE, ORBIT_REFS, REGIONS, RING_WIDTH_RANGE, RING_WIDTH_REFS, SIZE_RANGE, SIZE_REFS, STAR_TYPES, ZONES,
+    beltDraft, beltWidthMax, bodyColor, landColor, describeSize, fmtNum, componentsOf, freeBand, fromT, groupLabel, groupMembers, groupWith, groupWord, fullAddress, gravityG, habAU, lifted, planetNumber, randomPointIn, regionAt, regionLabel, letters, ringRange, roman, satelliteRange, stationMark, wouldBe, wouldPair, hostOf, isSlot, isStarry, massOf, massEarths, orbitAU, isMainSequence, mainSequenceType, starHost, starMass, starMassBounds, starDrawPx, primaryOf, unitOf, sectorOf, toT, vary, yearDays, zoneOf, placeTitle,
 } from './data';
 import type { Body, BodyKind, Draft, Host, Place, Ref, RegionKey, Vec3 } from './data';
 import type { Store, Where } from './store';
@@ -19,12 +19,12 @@ import ColourInput from '@/components/ColourInput';
 import styles from './galaxy.module.scss';
 
 const cx = (...names: (string | false | null | undefined)[]) => names.filter(Boolean).join(' ');
-export const KIND_LABEL: Record<string, string> = { star: 'Star', planet: 'Planet', moon: 'Moon', station: 'Station', belt: 'Belt', barycenter: 'Pair', system: 'System', landmark: 'Landmark' };
+export const KIND_LABEL: Record<string, string> = { star: 'Star', planet: 'Planet', moon: 'Moon', station: 'Station', belt: 'Belt', barycenter: 'Group', system: 'System', landmark: 'Landmark' };
 /** "Planet 3", "Planet 3-A", "Star B", "Ring". */
 export function kindLabel(b: Body): string {
     if (b.kind === 'planet') return `Planet ${b.num}${b.letter ? `-${b.letter}` : ''}`;
     if (b.kind === 'star' && b.letter) return `Star ${b.letter}`;
-    if (b.kind === 'barycenter') return b.type === 'stars' ? 'Pair of stars' : 'Pair of planets';
+    if (b.kind === 'barycenter') return groupLabel(b);
     if (b.kind === 'belt' && b.ring) return 'Ring';
     return KIND_LABEL[b.kind];
 }
@@ -245,16 +245,16 @@ const clampTo = (v: number, [lo, hi]: [number, number]) => Math.min(hi, Math.max
 
 /** AU */
 function StarDistance({ draft, onChange, primary, limit }: { draft: BodyDraft; onChange: (patch: Partial<BodyDraft>) => void; primary: Body; limit: [number, number] }) {
-    const pair = primary.kind === 'barycenter';
-    const range = within(pair ? PAIR_STAR_RANGE : ORBIT_RANGE, limit);
+    const group = primary.kind === 'barycenter';
+    const range = within(group ? GROUP_STAR_RANGE : ORBIT_RANGE, limit);
     // Not clamped to the slider: a typed orbit may lie beyond it, and the form shows what Save sends
     const orbit = draft.orbit;
     return (
         <ScaleInput
-            label={pair ? "Distance from the pair's center" : `Distance from ${primary.name}`}
+            label={group ? `Distance from the ${groupWord(primary.members ?? 2)}'s center` : `Distance from ${primary.name}`}
             value={orbit}
             onChange={(v) => onChange({ orbit: v })}
-            refs={pair ? PAIR_STAR_REFS : ORBIT_REFS}
+            refs={group ? GROUP_STAR_REFS : ORBIT_REFS}
             range={range}
             unit='AU'
             bounds={within([0.001, 1e5], limit)}
@@ -264,7 +264,7 @@ function StarDistance({ draft, onChange, primary, limit }: { draft: BodyDraft; o
 }
 
 export function BodyFields({ kind, draft, onChange, starType, system, selfId, planet, primary }: { kind: BodyKind; draft: BodyDraft; onChange: (patch: Partial<BodyDraft>) => void; starType: string | Host; system?: Place; selfId?: number; /** Moons and stations. */ planet?: Body; primary?: Body }) {
-    const zone: [number, number] = system ? pairZoneLimits(system.bodies, { id: selfId, kind, type: draft.type }, primary ?? planet) : [0, Infinity];
+    const zone: [number, number] = system ? groupZoneLimits(system.bodies, { id: selfId, kind, type: draft.type }, primary ?? planet) : [0, Infinity];
     // Clamp so what Save sends is what the slider shows (older saves can sit outside the zone)
     const zoneOrbit = clampTo(draft.orbit, [zone[0] + (kind === 'belt' ? (draft.width ?? 0) / 2 : 0), zone[1]]);
     useEffect(() => {
@@ -361,20 +361,20 @@ export function BodyFields({ kind, draft, onChange, starType, system, selfId, pl
             </>
         );
     }
-    // One of a pair of planets is in km from the pair's center, over the range the pair was made with
+    // One of a group of planets is in km from the group's center, over the range the group was made with
     const orbitsStar = (kind === 'planet' && (!primary || isStarry(primary))) || (kind === 'station' && !!primary && isStarry(primary));
-    const pairPlanet = kind === 'planet' && !orbitsStar;
-    const satRange = within(pairPlanet ? PAIR_PLANET_RANGE : satelliteRange(kind, planet, draft.type), zone);
+    const groupPlanet = kind === 'planet' && !orbitsStar;
+    const satRange = within(groupPlanet ? GROUP_PLANET_RANGE : satelliteRange(kind, planet, draft.type), zone);
     const starRange = within(ORBIT_RANGE, zone);
     const starOrbit = draft.orbit;
     const temp = zoneOf(starOrbit, starType);
-    const satRefs = pairPlanet
-        ? PAIR_PLANET_REFS
+    const satRefs = groupPlanet
+        ? GROUP_PLANET_REFS
         : [
               ...(planet && kind === 'moon' ? [{ key: 'roche', label: 'Roche limit', value: satRange[0], minor: true }] : []),
               ...MOON_ORBIT_REFS.filter((r) => r.value > satRange[0] * 1.15 && r.value <= satRange[1]),
           ];
-    const satOrbit = pairPlanet ? draft.orbit : Math.max(draft.orbit, satRange[0]);
+    const satOrbit = groupPlanet ? draft.orbit : Math.max(draft.orbit, satRange[0]);
     return (
         <>
             {kind !== 'station' && (
@@ -414,13 +414,13 @@ export function BodyFields({ kind, draft, onChange, starType, system, selfId, pl
                 />
             ) : (
                 <ScaleInput
-                    label='Distance from what it orbits'
+                    label={groupPlanet && primary ? `Distance from the ${groupWord(primary.members ?? 2)}'s center` : 'Distance from what it orbits'}
                     value={satOrbit}
                     onChange={(v) => onChange({ orbit: v })}
                     refs={satRefs}
                     range={satRange}
                     unit='km'
-                    bounds={within([pairPlanet ? 1 : satRange[0], 1e9], zone)}
+                    bounds={within([groupPlanet ? 1 : satRange[0], 1e9], zone)}
                     readout={`${fmtNum(satOrbit)} km`}
                 />
             )}
@@ -807,10 +807,10 @@ export function BodyIcon({ body, size = 16 }: { body: Body; size?: number }) {
             )}
             {body.kind === 'barycenter' && (
                 <>
-                    <path d='M4.46 4.46A5 5 0 0 1 12.83 6.71' fill='none' stroke={body.pairColors?.[0] ?? c} strokeWidth='1.3' strokeLinecap='round' opacity='0.75' />
-                    <path d='M11.54 11.54A5 5 0 0 1 3.17 9.29' fill='none' stroke={body.pairColors?.[1] ?? c} strokeWidth='1.3' strokeLinecap='round' opacity='0.75' />
-                    <circle cx='4.46' cy='4.46' r='2.4' fill={body.pairColors?.[0] ?? c} />
-                    <circle cx='11.54' cy='11.54' r='2.4' fill={body.pairColors?.[1] ?? c} />
+                    <path d='M4.46 4.46A5 5 0 0 1 12.83 6.71' fill='none' stroke={body.groupColors?.[0] ?? c} strokeWidth='1.3' strokeLinecap='round' opacity='0.75' />
+                    <path d='M11.54 11.54A5 5 0 0 1 3.17 9.29' fill='none' stroke={body.groupColors?.[1] ?? c} strokeWidth='1.3' strokeLinecap='round' opacity='0.75' />
+                    <circle cx='4.46' cy='4.46' r='2.4' fill={body.groupColors?.[0] ?? c} />
+                    <circle cx='11.54' cy='11.54' r='2.4' fill={body.groupColors?.[1] ?? c} />
                 </>
             )}
         </svg>
@@ -932,8 +932,8 @@ export function BodyFacts({ place, body }: { place: Place; body: Body }) {
                 <dd>{body.kind === 'star' ? STAR_TYPES[body.type]?.label : kindLabel(body)}</dd>
                 {body.kind === 'barycenter' && (
                     <>
-                        <dt>The pair</dt>
-                        <dd>{pairOf(place, body)}</dd>
+                        <dt>The {groupWord(body.members ?? 2)}</dt>
+                        <dd>{memberNames(place, body)}</dd>
                     </>
                 )}
                 {parent && (
@@ -989,8 +989,11 @@ export function BodyFacts({ place, body }: { place: Place; body: Body }) {
     );
 }
 
-export const pairOf = (place: Place, b: Body) =>
-    place.bodies.filter((k) => k.parentId === b.id && (b.type === 'stars' ? isStarry(k) : k.kind === 'planet')).map((k) => k.name).join(' and ') || 'none yet';
+/** "Sol-A, Sol-B and Sol-C" */
+export function memberNames(place: Place, b: Body): string {
+    const names = groupMembers(place.bodies, b).sort((x, y) => (x.letter ?? '').localeCompare(y.letter ?? '')).map((k) => k.name);
+    return names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : (names[0] ?? 'none yet');
+}
 
 /** Key it by what it deletes: an armed prompt must not carry over to the next selection. */
 export function DeleteButton({ onDelete }: { onDelete: () => void }) {
@@ -1101,8 +1104,8 @@ export function WherePicker({ store, where, onChange }: { store: Store; where: W
 }
 
 // ---------- Add wizard ----------
-export type CreateKind = 'system' | 'planet' | 'moon' | 'station' | 'belt' | 'companion' | 'landmark' | 'pair';
-const CREATE_KINDS: { key: Exclude<CreateKind, 'pair'>; label: string }[] = [
+export type CreateKind = 'system' | 'planet' | 'moon' | 'station' | 'belt' | 'companion' | 'landmark' | 'group';
+const CREATE_KINDS: { key: Exclude<CreateKind, 'group'>; label: string }[] = [
     { key: 'system', label: 'Star system' },
     { key: 'planet', label: 'Planet' },
     { key: 'moon', label: 'Moon' },
@@ -1115,7 +1118,7 @@ const CREATE_KINDS: { key: Exclude<CreateKind, 'pair'>; label: string }[] = [
 /** The texture keys off `type` and `id`. */
 const sample = (kind: BodyKind, type: string, id: number): Body => ({ id, kind, parentId: null, name: '', ordinal: null, num: 0, gu: '', type, radiusKm: 6371, orbit: 1, travelogue: [] });
 
-function KindPicture({ kind }: { kind: Exclude<CreateKind, 'pair'> }) {
+function KindPicture({ kind }: { kind: Exclude<CreateKind, 'group'> }) {
     if (kind === 'landmark') return <LandmarkIcon category='landmark' size={28} />;
     const glow = (x: number, y: number, r: number, color: string) => (
         <>
@@ -1179,7 +1182,7 @@ function KindPicture({ kind }: { kind: Exclude<CreateKind, 'pair'> }) {
     );
 }
 
-function KindCards({ kind, onPick, off }: { kind: Exclude<CreateKind, 'pair'> | null; onPick: (k: Exclude<CreateKind, 'pair'>) => void; /** Why a kind can't be picked here. */ off: Partial<Record<CreateKind, string>> }) {
+function KindCards({ kind, onPick, off }: { kind: Exclude<CreateKind, 'group'> | null; onPick: (k: Exclude<CreateKind, 'group'>) => void; /** Why a kind can't be picked here. */ off: Partial<Record<CreateKind, string>> }) {
     return (
         <div className={styles.kindCards} role='tablist' aria-label='What are you adding?'>
             {CREATE_KINDS.map((k) => (
@@ -1196,9 +1199,9 @@ const inSystem = (b: Body, p: Place) => `${b.name} (${p.placeholder ? 'unnamed s
 
 const BODY_GROUPS: { label: string; test: (b: Body) => boolean }[] = [
     { label: 'stars', test: (b) => b.kind === 'star' },
-    { label: 'pairs of stars', test: (b) => b.kind === 'barycenter' && b.type === 'stars' },
+    { label: 'groups of stars', test: (b) => b.kind === 'barycenter' && b.type === 'stars' },
     { label: 'planets', test: (b) => b.kind === 'planet' },
-    { label: 'pairs of planets', test: (b) => b.kind === 'barycenter' && b.type === 'planets' },
+    { label: 'groups of planets', test: (b) => b.kind === 'barycenter' && b.type === 'planets' },
     { label: 'moons', test: (b) => b.kind === 'moon' },
 ];
 const groupOf = (b: Body) => BODY_GROUPS.findIndex((g) => g.test(b));
@@ -1225,8 +1228,19 @@ function stationDraft(round: Body | undefined): BodyDraft {
     return round && isStarry(round) ? { type: 'artificial', radiusKm: 1, orbit: 1 } : { type: 'artificial', radiusKm: 473, orbit: 42000 };
 }
 
+const isPlanetGroup = (b: Body) => b.kind === 'barycenter' && b.type === 'planets';
+/** A planet circles a star or a group of stars, or joins a group of planets. */
+const holdsPlanets = (b: Body) => isStarry(b) || isPlanetGroup(b);
+
+/** Joining a group, it starts out near the others. */
+function companionDraft(bodies: Body[], host: Body | undefined): BodyDraft {
+    const draft = fresh('companion', { type: 'red_dwarf', radiusKm: 0, orbit: 40 });
+    if (host?.kind !== 'barycenter') return draft;
+    return { ...draft, orbit: vary(Math.max(...componentsOf(bodies, host).map((k) => k.orbit)), GROUP_STAR_REFS, GROUP_STAR_RANGE) };
+}
+
 /** `light` keeps a planet's default orbit in the temperate band. */
-function fresh(kind: Exclude<CreateKind, 'pair'>, d: BodyDraft, { round, light, between }: { round?: Body; light?: string | Host; between?: [number, number] } = {}): BodyDraft {
+function fresh(kind: Exclude<CreateKind, 'group'>, d: BodyDraft, { round, light, between }: { round?: Body; light?: string | Host; between?: [number, number] } = {}): BodyDraft {
     const out = { ...d };
     const sized = (refs: Ref[]) => {
         if (d.radiusKm >= SIZE_RANGE[0] && d.radiusKm <= SIZE_RANGE[1]) out.radiusKm = vary(d.radiusKm, refs, SIZE_RANGE);
@@ -1249,20 +1263,23 @@ function fresh(kind: Exclude<CreateKind, 'pair'>, d: BodyDraft, { round, light, 
     return out;
 }
 
-export function CreateFlow({ store, onDone, slot, at: spot, kind: asked }: { store: Store; onDone: () => void; /** Opened from a gap ring. */ slot?: PlanetSlot; /** Opened from a spot clicked on the map. */ at?: Vec3; kind?: Exclude<CreateKind, 'pair'> }) {
+export function CreateFlow({ store, onDone, slot, at: spot, kind: asked }: { store: Store; onDone: () => void; /** Opened from a gap ring. */ slot?: PlanetSlot; /** Opened from a spot clicked on the map. */ at?: Vec3; kind?: Exclude<CreateKind, 'group'> }) {
     const sel = store.selBody;
     const ctxPlanet = sel && isSlot(sel) ? sel : null;
     const ctxSystem = store.level === 'system' && store.selPlace?.kind === 'system' ? store.selPlace : null;
     const ctxHost = sel && isStarry(sel) ? sel : null;
+    // Selecting a group or any of its members, a companion joins that group
+    const ctxGroup = ctxSystem && sel ? (sel.kind === 'barycenter' ? sel : groupWith(ctxSystem.bodies, sel)) : undefined;
+    const companionHostId = (ctxGroup?.type === 'stars' ? ctxGroup.id : ctxHost?.id) ?? (ctxSystem && primaryOf(ctxSystem)?.id) ?? null;
     const canCircle = (b: Body) => isStarry(b) || isSlot(b) || b.kind === 'moon';
     const ctxPrimary = sel && canCircle(sel) ? sel : ctxSystem ? (primaryOf(ctxSystem) ?? null) : null;
-    const [kind, setKind] = useState<Exclude<CreateKind, 'pair'> | null>(asked ?? (slot ? 'planet' : ctxPlanet ? 'moon' : ctxSystem ? (sel ? 'planet' : null) : 'system'));
+    const [kind, setKind] = useState<Exclude<CreateKind, 'group'> | null>(asked ?? (slot ? 'planet' : ctxPlanet ? 'moon' : ctxSystem ? (sel ? 'planet' : null) : 'system'));
     const [name, setName] = useState('');
     // Two separate choices because system and body ids can collide. 'new': a planet whose star isn't known yet
     const [systemId, setSystemId] = useState<number | 'new'>(ctxSystem?.id ?? 'new');
-    const [bodyId, setBodyId] = useState<number | null>(asked === 'belt' ? (ctxPrimary?.id ?? null) : asked === 'companion' ? (ctxHost?.id ?? (ctxSystem && primaryOf(ctxSystem)?.id) ?? null) : (ctxPlanet?.id ?? null));
+    const [bodyId, setBodyId] = useState<number | null>(asked === 'belt' ? (ctxPrimary?.id ?? null) : asked === 'companion' ? companionHostId : (ctxPlanet?.id ?? null));
     // null = the system's primary
-    const [hostId, setHostId] = useState<number | null>(ctxHost?.id ?? null);
+    const [hostId, setHostId] = useState<number | null>(asked === 'planet' && ctxGroup?.type === 'planets' ? ctxGroup.id : (ctxHost?.id ?? null));
     const [where, setWhere] = useState<Where | null>(() => (spot ? { pos: lifted(spot), precision: 'exact' } : null));
     const [starType, setStarType] = useState('sunlike');
     const [starMassSun, setStarMassSun] = useState<number | null>(null);
@@ -1271,7 +1288,11 @@ export function CreateFlow({ store, onDone, slot, at: spot, kind: asked }: { sto
     const systems = store.places.filter((p) => p.kind === 'system' && store.canEdit(p));
     const planetDraft = (sysId: number | 'new', hId: number | null): BodyDraft => {
         const sys = systems.find((p) => p.id === sysId);
-        const host = sys && (sys.bodies.filter(isStarry).find((b) => b.id === hId) ?? primaryOf(sys));
+        const host = sys && (sys.bodies.filter(holdsPlanets).find((b) => b.id === hId) ?? primaryOf(sys));
+        if (sys && host && isPlanetGroup(host)) {
+            const farthest = Math.max(...componentsOf(sys.bodies, host).map((k) => k.orbit));
+            return { type: 'rocky', radiusKm: vary(6371, SIZE_REFS.slice(1), SIZE_RANGE), orbit: vary(farthest, GROUP_PLANET_REFS, GROUP_PLANET_RANGE) };
+        }
         const light = sys ? (hostOf(sys.bodies, host) ?? 'sunlike') : starHost(starType, starMassSun);
         const hab = habAU(light);
         const band: [number, number] = [Math.max(ORBIT_RANGE[0], hab * 0.95), Math.min(ORBIT_RANGE[1], hab * 1.5)];
@@ -1281,8 +1302,8 @@ export function CreateFlow({ store, onDone, slot, at: spot, kind: asked }: { sto
         asked === 'belt'
             ? fresh('belt', beltDraft(ctxPrimary ?? undefined), { round: ctxPrimary ?? undefined })
             : asked === 'companion'
-              ? fresh('companion', { type: 'red_dwarf', radiusKm: 0, orbit: 40 })
-              : ctxPlanet
+              ? companionDraft(ctxSystem?.bodies ?? [], ctxSystem?.bodies.find((b) => b.id === companionHostId))
+              : ctxPlanet && asked !== 'planet'
                 ? fresh('moon', { type: 'rocky', radiusKm: 1737, orbit: 384400 })
                 : planetDraft(ctxSystem?.id ?? 'new', ctxHost?.id ?? null),
     );
@@ -1306,7 +1327,7 @@ export function CreateFlow({ store, onDone, slot, at: spot, kind: asked }: { sto
     const parentPlanet = isSatellite ? (satParents.find((x) => x.b.id === bodyId) ?? firstHere(planets) ?? firstHere(satParents)) : null;
     const satRoundStar = !!parentPlanet && isStarry(parentPlanet.b);
     const parentSystem = kind === 'planet' ? systems.find((p) => p.id === systemId) : null;
-    const systemHosts = parentSystem ? parentSystem.bodies.filter(isStarry) : [];
+    const systemHosts = parentSystem ? parentSystem.bodies.filter(holdsPlanets) : [];
     const planetHost = parentSystem ? (systemHosts.find((b) => b.id === hostId) ?? primaryOf(parentSystem)) : undefined;
     const needsWhere = kind === 'system' || kind === 'landmark' || (kind === 'planet' && !parentSystem);
     const hostLight: string | Host =
@@ -1315,9 +1336,12 @@ export function CreateFlow({ store, onDone, slot, at: spot, kind: asked }: { sto
     // Everything Done needs except step 3's details
     const placed =
         (name.trim() !== '' || nameOptional) && (!needsWhere || where !== null) && (!isSatellite || !!parentPlanet) && (kind !== 'belt' || !!parentPrimary) && (kind !== 'companion' || !!parentHost);
-    const canSave = !saving && placed;
+    const joining = kind === 'companion' && parentHost?.b.kind === 'barycenter' ? parentHost.b : kind === 'planet' && planetHost && isPlanetGroup(planetHost) ? planetHost : null;
+    const joinZone = joining ? groupZoneLimits((parentHost?.p ?? parentSystem)!.bodies, { kind: kind === 'companion' ? 'star' : 'planet', type: draft.type }, joining) : null;
+    const noRoom = !!joinZone && joinZone[0] >= joinZone[1];
+    const canSave = !saving && placed && !noRoom;
 
-    const pickKind = (k: Exclude<CreateKind, 'pair'>) => {
+    const pickKind = (k: Exclude<CreateKind, 'group'>) => {
         setKind(k);
         setSized(false);
         // Never from the last kind's defaults, so a kind always starts the same way however it was reached
@@ -1326,8 +1350,9 @@ export function CreateFlow({ store, onDone, slot, at: spot, kind: asked }: { sto
             setBodyId(primary?.id ?? null);
             setDraft(fresh('belt', beltDraft(primary), { round: primary }));
         } else if (k === 'companion') {
-            setBodyId(ctxHost?.id ?? (here && primaryOf(here)?.id) ?? hosts[0]?.b.id ?? null);
-            setDraft(fresh('companion', { type: 'red_dwarf', radiusKm: 0, orbit: 40 }));
+            const host = hosts.find((x) => x.b.id === (companionHostId ?? (here && primaryOf(here)?.id))) ?? hosts[0];
+            setBodyId(host?.b.id ?? null);
+            setDraft(companionDraft(host?.p.bodies ?? [], host?.b));
         } else if (k === 'moon') setDraft(fresh('moon', { type: 'rocky', radiusKm: 1737, orbit: 384400 }));
         else if (k === 'station') {
             const round = ctxStation ?? firstHere(planets)?.b ?? firstHere(stationParents)?.b;
@@ -1396,6 +1421,13 @@ export function CreateFlow({ store, onDone, slot, at: spot, kind: asked }: { sto
     const drafted = draftOf();
     const placeOf = kind === 'planet' ? parentSystem : kind === 'companion' ? parentHost?.p : kind === 'belt' ? parentPrimary?.p : parentPlanet?.p;
     const designationNow = drafted ? wouldBe(placeOf ?? undefined, drafted) : '';
+    const joinWord = joining ? groupWord((joining.members ?? 2) + 1) : '';
+    const joinNote = joining && (
+        <>
+            <p className={styles.muted}>It joins {joining.name}, making it {/^(o|8|11-|18-)/.test(joinWord) ? 'an' : 'a'} {joinWord} {joining.type === 'stars' ? 'star' : 'planet'}.</p>
+            {noRoom && <p className={styles.formError}>There is no room for it: something circling one member needs the others farther away, but what circles the whole group needs them closer. Move one of those first.</p>}
+        </>
+    );
     const designationHint = drafted && (
         <p className={styles.muted}>
             {kind === 'station' && !designationNow
@@ -1411,13 +1443,13 @@ export function CreateFlow({ store, onDone, slot, at: spot, kind: asked }: { sto
         (kind === 'moon' && !!ctxPlanet && parentPlanet?.b.id === ctxPlanet.id) ||
         (kind === 'station' && !!ctxStation && parentPlanet?.b.id === ctxStation.id) ||
         (kind === 'belt' && !!ctxPrimary && parentPrimary?.b.id === ctxPrimary.id) ||
-        (kind === 'companion' && !!ctxSystem && parentHost?.p.id === ctxSystem.id && parentHost.b.id === (ctxHost?.id ?? primaryOf(ctxSystem)?.id));
+        (kind === 'companion' && !!ctxSystem && parentHost?.p.id === ctxSystem.id && parentHost.b.id === companionHostId);
     const named = !!kind && (name.trim() !== '' || kind === 'planet' || kind === 'moon' || kind === 'belt' || kind === 'companion');
     const nameField = kind && (
         <div className={styles.field}>
-            <input className={styles.nameInput} value={name} onChange={(e) => setName(e.target.value)} placeholder={`New ${CREATE_KINDS.find((k) => k.key === kind)!.label.toLowerCase()}`} aria-label='Name' maxLength={100} autoFocus onKeyDown={(e) => e.key === 'Enter' && named && setStep(1)} />
+            <input className={styles.nameInput} value={name} onChange={(e) => setName(e.target.value)} placeholder={joining && kind === 'planet' ? 'New companion planet' : `New ${CREATE_KINDS.find((k) => k.key === kind)!.label.toLowerCase()}`} aria-label='Name' maxLength={100} autoFocus onKeyDown={(e) => e.key === 'Enter' && named && setStep(1)} />
             {whereKnown
-                ? designationHint
+                ? <>{joinNote}{designationHint}</>
                 : name.trim() === '' && (kind === 'planet' || kind === 'moon' || kind === 'belt' || kind === 'companion') && (
                       <p className={styles.muted}>With no name, it will be given a designation after the next step.</p>
                   )}
@@ -1436,9 +1468,17 @@ export function CreateFlow({ store, onDone, slot, at: spot, kind: asked }: { sto
     ) : kind === 'companion' ? (
         <div className={styles.field}>
             <div className={styles.fieldHead}><span className='pixel-label'>Orbits</span></div>
-            <select value={parentHost?.b.id ?? ''} onChange={(e) => setBodyId(Number(e.target.value))}>
+            <select
+                value={parentHost?.b.id ?? ''}
+                onChange={(e) => {
+                    const next = hosts.find((x) => x.b.id === Number(e.target.value));
+                    setBodyId(Number(e.target.value));
+                    if (next) setDraft({ ...draft, orbit: companionDraft(next.p.bodies, next.b).orbit });
+                }}
+            >
                 <BodyOptions items={hosts} here={here} />
             </select>
+            {joinNote}
             {hosts.length === 0 && <p className={styles.muted}>Add its star system first.</p>}
         </div>
     ) : (kind === 'planet' || isSatellite) && (
@@ -1482,7 +1522,7 @@ export function CreateFlow({ store, onDone, slot, at: spot, kind: asked }: { sto
         <div className={styles.field}>
             <div className={styles.fieldHead}><span className='pixel-label'>Circles</span></div>
             <select value={planetHost?.id ?? ''} onChange={(e) => (setHostId(Number(e.target.value)), setDraft({ ...draft, ordinal: null, orbit: planetDraft(systemId, Number(e.target.value)).orbit }))}>
-                {systemHosts.map((b) => <option key={b.id} value={b.id}>{b.kind === 'barycenter' ? `Both of ${b.name}` : b.name}</option>)}
+                {systemHosts.map((b) => <option key={b.id} value={b.id}>{isPlanetGroup(b) ? `Part of ${b.name}` : b.kind === 'barycenter' ? `${(b.members ?? 2) > 2 ? 'All' : 'Both'} of ${b.name}` : b.name}</option>)}
             </select>
         </div>
     );
@@ -1528,7 +1568,7 @@ export function CreateFlow({ store, onDone, slot, at: spot, kind: asked }: { sto
     const pages = [
         { title: 'What are you adding?', ready: named, body: <>{kindPicker}{nameField}</> },
         ...(!whereKnown && (parentField || whereField) ? [{ title: 'Where does it go?', ready: placed, body: <>{parentField}{whereField}</> }] : []),
-        { title: 'What is it like?', ready: true, body: <>{kind === 'system' ? starField : kind === 'landmark' ? categoryField : <>{hostField}{bodyFields}{designationHint}</>}</> },
+        { title: 'What is it like?', ready: true, body: <>{kind === 'system' ? starField : kind === 'landmark' ? categoryField : <>{hostField}{bodyFields}{joinNote}{designationHint}</>}</> },
     ];
     const at = Math.min(step, pages.length - 1);
     return (
@@ -1558,7 +1598,7 @@ export function PairFlow({ store, onDone }: { store: Store; onDone: () => void }
     const [name, setName] = useState('');
     const [type, setType] = useState(stars ? 'red_dwarf' : 'rocky');
     const [radiusKm, setRadiusKm] = useState(() => vary(body && !stars ? body.radiusKm * 0.5 : 3000, SIZE_REFS.slice(1), SIZE_RANGE));
-    const [apart, setApart] = useState(() => (stars ? vary(0.5, PAIR_STAR_REFS, PAIR_STAR_RANGE) : vary(20000, PAIR_PLANET_REFS, PAIR_PLANET_RANGE)));
+    const [apart, setApart] = useState(() => (stars ? vary(0.5, GROUP_STAR_REFS, GROUP_STAR_RANGE) : vary(20000, GROUP_PLANET_REFS, GROUP_PLANET_RANGE)));
     const [both, setBoth] = useState(true);
     const [saving, setSaving] = useState(false);
     if (!place || !body) return null;
@@ -1567,30 +1607,30 @@ export function PairFlow({ store, onDone }: { store: Store; onDone: () => void }
     const unit = stars ? 'AU' : 'km';
     const named = wouldPair(place, body, { kind: body.kind, name: name.trim() || null, type, radiusKm: stars ? undefined : radiusKm });
     const share = theirs / Math.max(mine + theirs, 1e-9);
-    // Pair zone: the lighter one's orbit must stay inside the first body that will circle both
+    // Group zone: the lighter one's orbit must stay inside the first body that will circle both
     const around = place.bodies.filter((k) => k.parentId === body.id);
-    // As ff-server's pairBody: a companion star never moves
+    // As ff-server's groupBody: a companion star never moves
     const moving = both ? around.filter((k) => !stars || !isStarry(k)) : [];
     const firstOut = Math.min(...moving.map((k) => k.orbit - (k.kind === 'belt' ? (k.width ?? 0) / 2 : 0)));
-    // What stays with the body circles only it, so the pair must be far enough apart for it
+    // What stays with the body circles only it, so the group must be far enough apart for it
     const staying = around.filter((k) => !moving.includes(k)).map((k) => k.orbit + (k.kind === 'belt' ? (k.width ?? 0) / 2 : 0));
-    const apartLimit: [number, number] = [staying.length ? (Math.max(...staying) / ONE_OF_PAIR_SHARE) * 1.01 : 0, moving.length ? (firstOut * 0.99) / Math.max(share, 1 - share) : Infinity];
-    // What circles both needs the pair close, what circles only one needs it wide: sometimes no distance does for both
+    const apartLimit: [number, number] = [staying.length ? (Math.max(...staying) / ONE_OF_GROUP_SHARE) * 1.01 : 0, moving.length ? (firstOut * 0.99) / Math.max(share, 1 - share) : Infinity];
+    // What circles both needs the group close, what circles only one needs it wide: sometimes no distance does for both
     const noRoom = apartLimit[0] >= apartLimit[1];
-    const apartRange = within(stars ? PAIR_STAR_RANGE : PAIR_PLANET_RANGE, apartLimit);
+    const apartRange = within(stars ? GROUP_STAR_RANGE : GROUP_PLANET_RANGE, apartLimit);
     const apartBounds = within(stars ? [0.001, 1e5] : [100, 1e9], apartLimit);
     const apartShown = clampTo(apart, apartBounds);
     const save = async () => {
         setSaving(true);
         const apart = apartShown;
         const companion = { kind: body.kind.toUpperCase(), name: name.trim() || null, type, orbit: apart * (1 - share), ...(stars ? {} : { radiusKm }) };
-        const ok = await store.pairBody(place.id, body.id, { orbit: apart * share, companion, circumbinary: both });
+        const ok = await store.groupBody(place.id, body.id, { orbit: apart * share, companion, circumbinary: both });
         setSaving(false);
         if (ok) onDone();
     };
     return (
         <div className={styles.create}>
-            <h3>Make {body.name} one of a pair</h3>
+            <h3>Make {body.name} part of a binary</h3>
             <p className={styles.muted}>The two will orbit a point between them, the heavier nearer; {stars ? 'its planets count from both' : 'they share one planet number'}.</p>
             <div className={styles.field}>
                 <input className={styles.nameInput} value={name} onChange={(e) => setName(e.target.value)} placeholder={`Its companion ${stars ? 'star' : 'planet'}`} aria-label='Name' maxLength={100} autoFocus />
@@ -1616,7 +1656,7 @@ export function PairFlow({ store, onDone }: { store: Store; onDone: () => void }
                 label='How far apart they are'
                 value={apartShown}
                 onChange={setApart}
-                refs={stars ? PAIR_STAR_REFS : PAIR_PLANET_REFS}
+                refs={stars ? GROUP_STAR_REFS : GROUP_PLANET_REFS}
                 range={apartRange}
                 unit={unit}
                 bounds={apartBounds}
@@ -1626,7 +1666,7 @@ export function PairFlow({ store, onDone }: { store: Store; onDone: () => void }
                 <input type='checkbox' checked={both} onChange={(e) => setBoth(e.target.checked)} />
                 {stars ? 'Its planets, belts and stations circle both stars' : 'Its moons, rings and stations circle both planets'}
             </label>
-            {noRoom && <p className={styles.formError}>No distance works this way: the companion star already here stays with {body.name}, so the pair must be at least {fmtNum(apartLimit[0])} {unit} apart, but what circles both leaves room for only {fmtNum(apartLimit[1])} {unit}. Untick the box above, or move one of them first.</p>}
+            {noRoom && <p className={styles.formError}>No distance works this way: the companion star already here stays with {body.name}, so the two must be at least {fmtNum(apartLimit[0])} {unit} apart, but what circles both leaves room for only {fmtNum(apartLimit[1])} {unit}. Untick the box above, or move one of them first.</p>}
             {store.error && <p className={styles.formError} role='alert'>{store.error}</p>}
             <div className={styles.actions}>
                 <button type='button' className={styles.btn} disabled={saving || noRoom} onClick={save}>{saving ? 'Saving' : 'Done'}</button>
