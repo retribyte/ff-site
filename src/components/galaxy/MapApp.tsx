@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { bodyColor, feederOf, hasDisk, OCTS, REGIONS, starOf } from './data';
 import { prepareDiskTints } from './diskTint';
-import { regionHits, searchHits } from './search';
+import { findFolded, regionHits, searchHits } from './search';
 import type { Hit } from './search';
 import type { Address, ApiPlace, RegionKey, Vec3 } from './data';
 import GalaxyScene, { DOUBLE_TAP_MS } from './GalaxyScene';
@@ -175,13 +175,13 @@ interface Creating {
 }
 
 function Marked({ text, q }: { text: string; q: string }) {
-    const at = q ? text.toLowerCase().indexOf(q) : -1;
-    if (at < 0) return <>{text}</>;
+    const at = findFolded(text, q);
+    if (!at) return <>{text}</>;
     return (
         <>
-            {text.slice(0, at)}
-            <mark>{text.slice(at, at + q.length)}</mark>
-            {text.slice(at + q.length)}
+            {text.slice(0, at[0])}
+            <mark>{text.slice(at[0], at[1])}</mark>
+            {text.slice(at[1])}
         </>
     );
 }

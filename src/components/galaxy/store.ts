@@ -2,6 +2,7 @@
 
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { usePathname, useSearchParams } from 'next/navigation';
 import { useSession } from '@/components/auth/SessionProvider';
 import { decodeEntities } from '@/lib/html';
 import { designate, fromApi, loadTerritories, addressUrl, readAddress, systemName } from './data';
@@ -128,7 +129,7 @@ export function useGalaxyStore(initial: ApiPlace[], start: Address) {
     const [resetToken, setResetToken] = useState(0);
     const [placing, setPlacing] = useState(false);
     const [still, setStill] = useState(false);
-    const [ready, setReady] = useState(false);
+    const [territories, setTerritories] = useState<'loading' | 'ready' | 'failed'>('loading');
     const [error, setError] = useState<string | null>(null);
     const [episodes, setEpisodes] = useState<EpisodeChoice[] | null>(null);
     const episodesAsked = useRef(false);
@@ -136,7 +137,7 @@ export function useGalaxyStore(initial: ApiPlace[], start: Address) {
     const [edit, setEdit] = useState<Edit | null>(null);
 
     useEffect(() => {
-        void loadTerritories().then(() => setReady(true));
+        void loadTerritories().then((loaded) => setTerritories(loaded ? 'ready' : 'failed'));
         // After first paint: the server render has no access to localStorage
         queueMicrotask(() => {
             let saved: Partial<{ view: unknown; layers: unknown; sky: unknown; motion: unknown }> = {};
@@ -196,8 +197,22 @@ export function useGalaxyStore(initial: ApiPlace[], start: Address) {
     useEffect(() => {
         if (!dirty) return;
         const onLeave = (e: BeforeUnloadEvent) => e.preventDefault();
+        // `beforeunload` misses links within the site. On window, so it runs before React's own click handlers.
+        const onLink = (e: MouseEvent) => {
+            if (e.defaultPrevented || e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+            const link = (e.target as Element | null)?.closest?.<HTMLAnchorElement>('a[href]');
+            if (!link || (link.target && link.target !== '_self') || link.origin !== window.location.origin) return;
+            if (link.pathname === window.location.pathname && link.search === window.location.search) return;
+            if (window.confirm('Discard your unsaved changes?')) return setEdit(null);
+            e.preventDefault();
+            e.stopPropagation();
+        };
         window.addEventListener('beforeunload', onLeave);
-        return () => window.removeEventListener('beforeunload', onLeave);
+        window.addEventListener('click', onLink, true);
+        return () => {
+            window.removeEventListener('beforeunload', onLeave);
+            window.removeEventListener('click', onLink, true);
+        };
     }, [dirty]);
 
     const selPlace = shown.find((p) => p.id === selPlaceId) ?? null;
@@ -218,19 +233,27 @@ export function useGalaxyStore(initial: ApiPlace[], start: Address) {
     useEffect(() => {
         placesRef.current = places;
     });
-    useEffect(() => {
-        const onPop = () => {
-            const path = window.location.pathname.split('/').filter(Boolean).slice(1).map(decodeURIComponent);
-            const to = readAddress(path, new URLSearchParams(window.location.search).get('at'), placesRef.current);
-            if (!to) return;
-            if (!leaveEdit(to.placeId, to.bodyId)) return window.history.pushState(null, '', lastUrl.current);
-            setSelPlaceId(to.placeId);
-            setSelBodyId(to.bodyId);
-            setLevel(to.level);
-        };
-        window.addEventListener('popstate', onPop);
-        return () => window.removeEventListener('popstate', onPop);
+    const followUrl = useCallback(() => {
+        const path = window.location.pathname.split('/').filter(Boolean).slice(1).map(decodeURIComponent);
+        const to = readAddress(path, new URLSearchParams(window.location.search).get('at'), placesRef.current);
+        if (!to) return;
+        if (!leaveEdit(to.placeId, to.bodyId)) return window.history.pushState(null, '', lastUrl.current);
+        setSelPlaceId(to.placeId);
+        setSelBodyId(to.bodyId);
+        setLevel(to.level);
     }, [leaveEdit]);
+    useEffect(() => {
+        window.addEventListener('popstate', followUrl);
+        return () => window.removeEventListener('popstate', followUrl);
+    }, [followUrl]);
+    // A link to another map address (the navbar's Galaxy) keeps this component mounted, so it has to be followed here.
+    // The map's own changes match `lastUrl` already.
+    const pathname = usePathname();
+    const search = useSearchParams().toString();
+    useEffect(() => {
+        const now = window.location.pathname + window.location.search;
+        if (now !== lastUrl.current && /^\/galaxy(\/|$)/.test(window.location.pathname)) followUrl();
+    }, [pathname, search, followUrl]);
 
     /** False when the member chose to keep editing instead. */
     const select = useCallback((placeId: number | null, bodyId: number | null = null): boolean => {
@@ -266,7 +289,8 @@ export function useGalaxyStore(initial: ApiPlace[], start: Address) {
         user,
         /** Only hides controls; ff-server enforces it. */
         canEdit: (place: Place) => !!user && (user.role === 'ADMIN' || user.id === place.owner.id),
-        ready,
+        /** Placing "somewhere in" a region needs them. */
+        territories,
         /** Nothing draws until true, so the defaults never flash by. */
         restored,
         /** No WebGL: the map falls back to a still picture. */
@@ -281,7 +305,8 @@ export function useGalaxyStore(initial: ApiPlace[], start: Address) {
         draft: edit?.draft ?? {},
         dirty,
         startEdit(placeId: number, bodyId: number | null) {
-            setEdit({ placeId, bodyId, draft: {} });
+            // Asking again for what is already being edited keeps its draft
+            setEdit((now) => (now && now.placeId === placeId && now.bodyId === bodyId ? now : { placeId, bodyId, draft: {} }));
         },
         draftEdit(fields: EditDraft) {
             setEdit((now) => now && { ...now, draft: { ...now.draft, ...fields } });
@@ -304,7 +329,8 @@ export function useGalaxyStore(initial: ApiPlace[], start: Address) {
                 now.bodyId === null
                     ? (await attempt(async () => putPlace(await call<ApiPlace>('PATCH', `/places/${now.placeId}`, draft)))) !== null
                     : (await attempt(() => call<ApiBody>('PATCH', `/bodies/${now.bodyId}`, draft))) !== null && (await refreshPlace(now.placeId)) !== null;
-            if (saved) setEdit(null);
+            // Anything typed while it was being sent, or another edit begun since, stays open
+            if (saved) setEdit((current) => (current === now ? null : current));
             return saved;
         },
         level,
@@ -322,8 +348,7 @@ export function useGalaxyStore(initial: ApiPlace[], start: Address) {
         placing,
         select,
         openSystem(placeId: number, bodyId: number | null = null) {
-            select(placeId, bodyId);
-            setLevel('system');
+            if (select(placeId, bodyId)) setLevel('system');
         },
         closeSystem() {
             if (!leaveEdit(selPlaceId, null)) return;

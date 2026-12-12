@@ -143,12 +143,15 @@ function SystemDiagram({ place, selBodyId, onSelect, onEdit, onAdd, onBack, onFi
     const pointers = useRef(new Map<number, { x: number; y: number }>());
     const dragged = useRef(false);
     const onPointerDown = (e: React.PointerEvent<SVGSVGElement>) => {
+        if (e.button !== 0) return;
         if (pointers.current.size === 0) dragged.current = false;
         pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
     };
     const onPointerMove = (e: React.PointerEvent<SVGSVGElement>) => {
         const was = pointers.current.get(e.pointerId);
         if (!was || inline) return;
+        // Released where the diagram couldn't see it
+        if (e.buttons === 0) return void pointers.current.delete(e.pointerId);
         const r = e.currentTarget.getBoundingClientRect();
         const others = [...pointers.current.entries()].filter(([id]) => id !== e.pointerId).map(([, p]) => p);
         const [dx, dy] = [e.clientX - was.x, e.clientY - was.y];
@@ -916,7 +919,7 @@ export default function SystemView({ store, place, onAdd }: { store: Store; plac
                     <BodyTree place={place} selBodyId={body?.id ?? null} onPick={(id) => store.select(place.id, id)} onOpen={(id) => store.select(place.id, id) && mine && store.startEdit(place.id, id)} />
                     {mine && (
                         <div className={cx(styles.actions, styles.sysAdd)}>
-                            {shortcuts.length === 0 && <button type='button' className={styles.btnQuiet} onClick={() => (store.select(place.id, null), onAdd())}>+ Add</button>}
+                            {shortcuts.length === 0 && <button type='button' className={styles.btnQuiet} onClick={() => store.select(place.id, null) && onAdd()}>+ Add</button>}
                             {shortcuts.map(({ label, kind }) => (
                                 <button key={label} type='button' className={styles.btnQuiet} onClick={() => onAdd(undefined, kind)}>{label}</button>
                             ))}
@@ -939,7 +942,7 @@ export default function SystemView({ store, place, onAdd }: { store: Store; plac
                         {editing && mine ? (
                             <>
                                 <TextFields key={body.id} store={store} place={place} body={body} />
-                                <BodyFields kind={body.kind} draft={body} starType={hostOf(place.bodies, body) ?? 'sunlike'} system={place} selfId={body.id} planet={place.bodies.find((b) => b.id === body.parentId && isSlot(b))} primary={place.bodies.find((b) => b.id === body.parentId)} onChange={(patch) => store.draftEdit(patch)} />
+                                <BodyFields kind={body.kind} draft={body} starType={hostOf(place.bodies, body) ?? 'sunlike'} system={place} selfId={body.id} planet={place.bodies.find((b) => b.id === body.parentId && !isStarry(b))} primary={place.bodies.find((b) => b.id === body.parentId)} onChange={(patch) => store.draftEdit(patch)} />
                                 <ColorField store={store} body={body} />
                             </>
                         ) : (
@@ -948,7 +951,7 @@ export default function SystemView({ store, place, onAdd }: { store: Store; plac
                         {mine && (
                             <div className={styles.actions}>
                                 <EditButtons store={store} place={place} body={body} />
-                                {body.parentId !== null && !editing && <DeleteButton onDelete={() => store.removeBody(place.id, body.id)} />}
+                                {body.parentId !== null && !editing && <DeleteButton key={body.id} onDelete={() => store.removeBody(place.id, body.id)} />}
                             </div>
                         )}
                         <Travelogue store={store} place={place} body={body} />
@@ -963,7 +966,7 @@ export default function SystemView({ store, place, onAdd }: { store: Store; plac
                             </div>
                         </header>
                         {editing && mine ? <TextFields key={place.id} store={store} place={place} body={null} /> : <Writeup of={place} />}
-                        {place.placeholder && mine && !editing && <RenameRow store={store} place={place} />}
+                        {place.placeholder && mine && !editing && <RenameRow key={place.id} store={store} place={place} />}
                         <div className={styles.telemetry}>
                             <Row label='Region' value={regionLabel(place, 'full')} />
                             <Row label='Position' value={place.precision === 'region' ? 'not pinned down' : sectorOf(place.pos)} />

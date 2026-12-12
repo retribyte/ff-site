@@ -576,8 +576,9 @@ let terrPixels: Uint8ClampedArray | null = null;
 let terrMap: Uint8Array | null = null;
 const terrCells: Record<string, number[]> = { gu: [], ade: [], lr: [] };
 
-export function loadTerritories(): Promise<void> {
-    if (terrPixels) return Promise.resolve();
+/** False when the picture can't be loaded. */
+export function loadTerritories(): Promise<boolean> {
+    if (terrPixels) return Promise.resolve(true);
     return new Promise((resolve) => {
         const img = new Image();
         img.onload = () => {
@@ -604,9 +605,9 @@ export function loadTerritories(): Promise<void> {
                     }
             }
             for (let k = 0; k < TW * TH; k++) if (terrMap[k]) terrCells[TERR_RGB[terrMap[k] - 1][0]].push(k);
-            resolve();
+            resolve(true);
         };
-        img.onerror = () => resolve();
+        img.onerror = () => resolve(false);
         img.src = '/galaxy/territories.png';
     });
 }

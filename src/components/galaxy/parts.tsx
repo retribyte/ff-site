@@ -48,16 +48,18 @@ interface ScaleProps {
 /** Click to type an exact number. */
 function Readout({ text, value, unit, bounds, onChange, whole, label = `a value in ${unit}` }: { text: string; value: number; unit: string; bounds: [number, number]; onChange: (v: number) => void; whole?: boolean; label?: string }) {
     const [typed, setTyped] = useState<string | null>(null);
+    const asText = String(Number(value.toPrecision(6)));
     if (typed === null) {
         return (
-            <button type='button' className={styles.fieldReadout} onClick={() => setTyped(String(Number(value.toPrecision(6))))} title={`Type ${label}`}>
+            <button type='button' className={styles.fieldReadout} onClick={() => setTyped(asText)} title={`Type ${label}`}>
                 {text}
             </button>
         );
     }
     const commit = () => {
         const v = Number(typed);
-        if (typed.trim() !== '' && Number.isFinite(v) && v > 0) onChange(Math.max(bounds[0], Math.min(bounds[1], whole ? Math.round(v) : v)));
+        // Opened and left as it was: the rounded text must not replace the value (or set a star's default mass)
+        if (typed !== asText && typed.trim() !== '' && Number.isFinite(v) && v > 0) onChange(Math.max(bounds[0], Math.min(bounds[1], whole ? Math.round(v) : v)));
         setTyped(null);
     };
     return (
@@ -245,7 +247,8 @@ const clampTo = (v: number, [lo, hi]: [number, number]) => Math.min(hi, Math.max
 function StarDistance({ draft, onChange, primary, limit }: { draft: BodyDraft; onChange: (patch: Partial<BodyDraft>) => void; primary: Body; limit: [number, number] }) {
     const pair = primary.kind === 'barycenter';
     const range = within(pair ? PAIR_STAR_RANGE : ORBIT_RANGE, limit);
-    const orbit = clampTo(draft.orbit, range);
+    // Not clamped to the slider: a typed orbit may lie beyond it, and the form shows what Save sends
+    const orbit = draft.orbit;
     return (
         <ScaleInput
             label={pair ? "Distance from the pair's center" : `Distance from ${primary.name}`}
@@ -297,7 +300,7 @@ export function BodyFields({ kind, draft, onChange, starType, system, selfId, pl
         if (!primary) return null;
         if (draft.type === 'stars') return <StarDistance draft={draft} onChange={onChange} primary={primary} limit={zone} />;
         const range = within(ORBIT_RANGE, zone);
-        const orbit = clampTo(draft.orbit, range);
+        const orbit = draft.orbit;
         return (
             <>
                 <ScaleInput
@@ -319,7 +322,7 @@ export function BodyFields({ kind, draft, onChange, starType, system, selfId, pl
         const ring = primary && !isStarry(primary) ? primary : null;
         const unit = ring ? 'km' : 'AU';
         const range: [number, number] = within(ring ? ringRange(ring) : ORBIT_RANGE, zone);
-        const orbit = Math.max(draft.orbit, range[0]);
+        const orbit = ring ? Math.max(draft.orbit, range[0]) : draft.orbit;
         const widest = (at: number) => Math.min(beltWidthMax(at, ring ? ring.radiusKm : 0), zone[0] > 0 ? 2 * (at - zone[0]) * 0.98 : Infinity, zone[1] < Infinity ? 2 * (zone[1] - at) * 0.98 : Infinity);
         const width = Math.min(draft.width ?? 1, widest(orbit));
         return (
@@ -363,7 +366,7 @@ export function BodyFields({ kind, draft, onChange, starType, system, selfId, pl
     const pairPlanet = kind === 'planet' && !orbitsStar;
     const satRange = within(pairPlanet ? PAIR_PLANET_RANGE : satelliteRange(kind, planet, draft.type), zone);
     const starRange = within(ORBIT_RANGE, zone);
-    const starOrbit = clampTo(draft.orbit, starRange);
+    const starOrbit = draft.orbit;
     const temp = zoneOf(starOrbit, starType);
     const satRefs = pairPlanet
         ? PAIR_PLANET_REFS
@@ -371,7 +374,7 @@ export function BodyFields({ kind, draft, onChange, starType, system, selfId, pl
               ...(planet && kind === 'moon' ? [{ key: 'roche', label: 'Roche limit', value: satRange[0], minor: true }] : []),
               ...MOON_ORBIT_REFS.filter((r) => r.value > satRange[0] * 1.15 && r.value <= satRange[1]),
           ];
-    const satOrbit = clampTo(draft.orbit, satRange);
+    const satOrbit = pairPlanet ? draft.orbit : Math.max(draft.orbit, satRange[0]);
     return (
         <>
             {kind !== 'station' && (
@@ -417,7 +420,7 @@ export function BodyFields({ kind, draft, onChange, starType, system, selfId, pl
                     refs={satRefs}
                     range={satRange}
                     unit='km'
-                    bounds={within([satRange[0], 1e9], zone)}
+                    bounds={within([pairPlanet ? 1 : satRange[0], 1e9], zone)}
                     readout={`${fmtNum(satOrbit)} km`}
                 />
             )}
@@ -989,6 +992,7 @@ export function BodyFacts({ place, body }: { place: Place; body: Body }) {
 export const pairOf = (place: Place, b: Body) =>
     place.bodies.filter((k) => k.parentId === b.id && (b.type === 'stars' ? isStarry(k) : k.kind === 'planet')).map((k) => k.name).join(' and ') || 'none yet';
 
+/** Key it by what it deletes: an armed prompt must not carry over to the next selection. */
 export function DeleteButton({ onDelete }: { onDelete: () => void }) {
     return <DeleteControl onConfirm={onDelete} prompt='delete it?' confirmLabel='Yes, delete' cancelLabel='Keep' />;
 }
@@ -1015,7 +1019,7 @@ export function SelectionDetail({ store }: { store: Store }) {
                     {editing && mine ? (
                         <>
                             <TextFields key={body.id} store={store} place={place} body={body} />
-                            <BodyFields kind={body.kind} draft={body} starType={hostOf(place.bodies, body) ?? 'sunlike'} system={place} selfId={body.id} planet={place.bodies.find((b) => b.id === body.parentId && isSlot(b))} primary={place.bodies.find((b) => b.id === body.parentId)} onChange={(patch) => store.draftEdit(patch)} />
+                            <BodyFields kind={body.kind} draft={body} starType={hostOf(place.bodies, body) ?? 'sunlike'} system={place} selfId={body.id} planet={place.bodies.find((b) => b.id === body.parentId && !isStarry(b))} primary={place.bodies.find((b) => b.id === body.parentId)} onChange={(patch) => store.draftEdit(patch)} />
                             <ColorField store={store} body={body} />
                         </>
                     ) : (
@@ -1025,7 +1029,7 @@ export function SelectionDetail({ store }: { store: Store }) {
                     {mine && (
                         <div className={cx(styles.actions, styles.sheetActions)}>
                             <EditButtons store={store} place={place} body={body} />
-                            {body.parentId !== null && !editing && <DeleteButton onDelete={() => store.removeBody(place.id, body.id)} />}
+                            {body.parentId !== null && !editing && <DeleteButton key={body.id} onDelete={() => store.removeBody(place.id, body.id)} />}
                         </div>
                     )}
                 </>
@@ -1034,7 +1038,7 @@ export function SelectionDetail({ store }: { store: Store }) {
                     <PlaceHeader place={place} />
                     {editing && mine ? <TextFields key={place.id} store={store} place={place} body={null} /> : <Writeup of={place} />}
                     <PlaceFacts place={place} />
-                    {place.placeholder && mine && !editing && <RenameRow store={store} place={place} />}
+                    {place.placeholder && mine && !editing && <RenameRow key={place.id} store={store} place={place} />}
                     {place.kind === 'system' && <BodyTree place={place} selBodyId={null} onPick={(id) => store.openSystem(place.id, id)} />}
                     <Travelogue store={store} place={place} body={null} />
                     <div className={cx(styles.actions, styles.sheetActions)}>
@@ -1045,7 +1049,7 @@ export function SelectionDetail({ store }: { store: Store }) {
                                 {place.precision === 'region' ? 'Pin it down' : 'Move'}
                             </button>
                         )}
-                        {mine && !editing && <DeleteButton onDelete={() => store.removePlace(place.id)} />}
+                        {mine && !editing && <DeleteButton key={place.id} onDelete={() => store.removePlace(place.id)} />}
                     </div>
                 </>
             )}
@@ -1080,6 +1084,7 @@ export function WherePicker({ store, where, onChange }: { store: Store; where: W
                         type='button'
                         className={cx(styles.chip, where?.regionHint === key && styles.chipOn)}
                         style={{ '--chip': REGIONS[key].color } as React.CSSProperties}
+                        disabled={store.territories !== 'ready'}
                         onClick={() => onChange({ pos: randomPointIn(key), precision: 'region', regionHint: key })}
                         title={where?.regionHint === key ? 'Click again for a different spot' : undefined}
                     >
@@ -1090,6 +1095,7 @@ export function WherePicker({ store, where, onChange }: { store: Store; where: W
                     Pick the spot on the map
                 </button>
             </div>
+            {store.territories === 'failed' && <p className={styles.formError}>The territories could not be loaded, so only a spot on the map can be picked. Reload the page to try again.</p>}
         </div>
     );
 }
@@ -1562,13 +1568,18 @@ export function PairFlow({ store, onDone }: { store: Store; onDone: () => void }
     const named = wouldPair(place, body, { kind: body.kind, name: name.trim() || null, type, radiusKm: stars ? undefined : radiusKm });
     const share = theirs / Math.max(mine + theirs, 1e-9);
     // Pair zone: the lighter one's orbit must stay inside the first body that will circle both
-    const moving = both ? place.bodies.filter((k) => k.parentId === body.id && (stars ? ['planet', 'belt', 'station'] : ['moon', 'belt', 'station']).includes(k.kind)) : [];
+    const around = place.bodies.filter((k) => k.parentId === body.id);
+    // As ff-server's pairBody: a companion star never moves
+    const moving = both ? around.filter((k) => !stars || !isStarry(k)) : [];
     const firstOut = Math.min(...moving.map((k) => k.orbit - (k.kind === 'belt' ? (k.width ?? 0) / 2 : 0)));
     // What stays with the body circles only it, so the pair must be far enough apart for it
-    const staying = both ? [] : place.bodies.filter((k) => k.parentId === body.id).map((k) => k.orbit + (k.kind === 'belt' ? (k.width ?? 0) / 2 : 0));
+    const staying = around.filter((k) => !moving.includes(k)).map((k) => k.orbit + (k.kind === 'belt' ? (k.width ?? 0) / 2 : 0));
     const apartLimit: [number, number] = [staying.length ? (Math.max(...staying) / ONE_OF_PAIR_SHARE) * 1.01 : 0, moving.length ? (firstOut * 0.99) / Math.max(share, 1 - share) : Infinity];
+    // What circles both needs the pair close, what circles only one needs it wide: sometimes no distance does for both
+    const noRoom = apartLimit[0] >= apartLimit[1];
     const apartRange = within(stars ? PAIR_STAR_RANGE : PAIR_PLANET_RANGE, apartLimit);
-    const apartShown = clampTo(apart, apartRange);
+    const apartBounds = within(stars ? [0.001, 1e5] : [100, 1e9], apartLimit);
+    const apartShown = clampTo(apart, apartBounds);
     const save = async () => {
         setSaving(true);
         const apart = apartShown;
@@ -1608,16 +1619,17 @@ export function PairFlow({ store, onDone }: { store: Store; onDone: () => void }
                 refs={stars ? PAIR_STAR_REFS : PAIR_PLANET_REFS}
                 range={apartRange}
                 unit={unit}
-                bounds={within(stars ? [0.001, 1e5] : [100, 1e9], apartLimit)}
+                bounds={apartBounds}
                 readout={`${fmtNum(apartShown)} ${unit}`}
             />
             <label className={styles.check}>
                 <input type='checkbox' checked={both} onChange={(e) => setBoth(e.target.checked)} />
                 {stars ? 'Its planets, belts and stations circle both stars' : 'Its moons, rings and stations circle both planets'}
             </label>
+            {noRoom && <p className={styles.formError}>No distance works this way: the companion star already here stays with {body.name}, so the pair must be at least {fmtNum(apartLimit[0])} {unit} apart, but what circles both leaves room for only {fmtNum(apartLimit[1])} {unit}. Untick the box above, or move one of them first.</p>}
             {store.error && <p className={styles.formError} role='alert'>{store.error}</p>}
             <div className={styles.actions}>
-                <button type='button' className={styles.btn} disabled={saving} onClick={save}>{saving ? 'Saving' : 'Done'}</button>
+                <button type='button' className={styles.btn} disabled={saving || noRoom} onClick={save}>{saving ? 'Saving' : 'Done'}</button>
                 <button type='button' className={styles.btnQuiet} onClick={() => (store.clearError(), onDone())}>Cancel</button>
             </div>
         </div>

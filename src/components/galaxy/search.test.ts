@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Body, Place, WikiInfo } from './data';
-import { featuredBody, matchScore, placeWhat, regionHits, searchHits } from './search';
+import { featuredBody, findFolded, matchScore, placeWhat, regionHits, searchHits } from './search';
 
 let nextId = 1;
 const wiki = (links = 0): WikiInfo => ({ page: 'Page', links });
@@ -44,6 +44,32 @@ describe('searchHits', () => {
         const b = place('Ix', [body('star', 'Ix'), body('planet', 'Vimbo')]);
         const c = place('Qa', [body('star', 'Qa'), body('planet', 'Vimbu', { wiki: wiki(1) }), body('planet', 'Vimba', { wiki: wiki(9) })]);
         expect(searchHits([a, b, c], 'vim').map((h) => h.label)).toEqual(['Vimba', 'Vimbu', 'Vimbo', 'Vimburgra']);
+    });
+});
+
+describe('accents and stars', () => {
+    it('finds an accented name typed plainly, and the other way round', () => {
+        const araia = place('Araia', [body('star', 'Araia'), body('planet', 'Domoleáin')]);
+        expect(searchHits([araia], 'domoleain').map((h) => h.label)).toEqual(['Domoleáin']);
+        expect(searchHits([araia], 'domoleáin').map((h) => h.label)).toEqual(['Domoleáin']);
+    });
+
+    it('marks the matching letters of the name as written', () => {
+        const marked = (text: string, q: string) => {
+            const at = findFolded(text, q);
+            return at && text.slice(...at);
+        };
+        expect(marked('Domoleáin', 'leai')).toBe('leái');
+        expect(marked('Domolea\u0301in', 'leai')).toBe('lea\u0301i');
+        expect(marked('Domolea\u0301', 'lea')).toBe('lea\u0301');
+        expect(marked('Sol', 'x')).toBeNull();
+        expect(marked('Sol', '')).toBeNull();
+    });
+
+    it('finds a star by its own name, without hiding its system', () => {
+        const alpha = place('Alpha Centauri', [body('star', 'Alpha Centauri'), body('star', 'Proxima'), body('star', 'Alpha Minor'), body('star', 'Alpha Centauri-C', { unnamed: true })]);
+        expect(searchHits([alpha], 'proxima').map((h) => h.label)).toEqual(['Proxima']);
+        expect(searchHits([alpha], 'alpha').map((h) => h.label).sort()).toEqual(['Alpha Centauri', 'Alpha Minor']);
     });
 });
 

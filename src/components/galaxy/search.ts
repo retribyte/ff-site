@@ -12,9 +12,37 @@ export interface Hit {
     sub: string;
 }
 
+/** Lowercase without accents, so "domoleain" finds "Domoleáin". */
+export function fold(text: string): string {
+    return text.normalize('NFKD').replace(/\p{M}+/gu, '').toLowerCase();
+}
+
+/** Where `q` sits in `text`, in `text`'s own indices: folding can change the length. */
+export function findFolded(text: string, q: string): [number, number] | null {
+    const want = fold(q);
+    let folded = '';
+    const from: number[] = [];
+    const to: number[] = [];
+    let i = 0;
+    for (const char of text) {
+        const f = fold(char);
+        // A bare accent belongs to the letter before it
+        if (!f && to.length) to[to.length - 1] = i + char.length;
+        for (let k = 0; k < f.length; k++) {
+            from.push(i);
+            to.push(i + char.length);
+        }
+        folded += f;
+        i += char.length;
+    }
+    const at = want ? folded.indexOf(want) : -1;
+    return at < 0 ? null : [from[at], to[at + want.length - 1]];
+}
+
 /** Whole > prefix > word start > anywhere > 0. */
-export function matchScore(text: string, q: string): number {
-    const t = text.toLowerCase();
+export function matchScore(text: string, query: string): number {
+    const t = fold(text);
+    const q = fold(query);
     if (!q || !t.includes(q)) return 0;
     if (t === q) return 100;
     if (t.startsWith(q)) return 70;
@@ -23,7 +51,7 @@ export function matchScore(text: string, q: string): number {
 }
 
 // Systems last: they mostly stand for their planets
-const KIND_ORDER = ['planet', 'landmark', 'moon', 'station', 'belt', 'barycenter', 'system'];
+const KIND_ORDER = ['planet', 'landmark', 'moon', 'station', 'star', 'belt', 'barycenter', 'system'];
 const kindOf = (h: Hit) => (h.body ? h.body.kind : h.p.kind === 'system' ? 'system' : 'landmark');
 
 const notable = (of: Place | Body) => !!of.wiki || of.travelogue.length > 0;
@@ -92,7 +120,7 @@ function inRegion(p: Place): string {
 const bodyHit = (p: Place, b: Body): Hit => ({ p, body: b, label: b.kind === 'barycenter' && b.unnamed ? b.gu : b.name, sub: `${bodyWhat(b)} in ${placeTitle(p)}` });
 
 // Typed search: what people come looking for counts above the systems
-const KIND_WEIGHT: Record<string, number> = { planet: 12, moon: 10, landmark: 12, station: 8, belt: 4, barycenter: 2, system: 0 };
+const KIND_WEIGHT: Record<string, number> = { planet: 12, moon: 10, landmark: 12, station: 8, star: 6, belt: 4, barycenter: 2, system: 0 };
 /** Points for being worth finding: a wiki article, episodes tagged on it, a description. */
 const notability = (of: Place | Body) => (of.wiki ? 15 : 0) + (of.travelogue.length > 0 ? 10 : 0) + (of.note ? 3 : 0);
 
@@ -104,15 +132,16 @@ export function searchHits(places: Place[], query: string): Hit[] {
     const found: { hit: Hit; score: number }[] = [];
     for (const p of places) {
         const bodies: { hit: Hit; score: number }[] = [];
+        const title = placeTitle(p);
         for (const b of p.bodies) {
-            if (b.kind === 'star') continue;
+            // The system stands for a star that shares its name
+            if (b.kind === 'star' && (b.unnamed || fold(b.name) === fold(title))) continue;
             const hit = bodyHit(p, b);
             const match = Math.max(matchScore(hit.label, q), !b.unnamed && designationLike && b.gu ? matchScore(b.gu, q) - 10 : 0);
             if (match > 0) bodies.push({ hit, score: match + (KIND_WEIGHT[b.kind] ?? 0) + notability(b) });
         }
-        const title = placeTitle(p);
         const match = matchScore(title, q);
-        if (match > 0 && (bodies.length === 0 || notable(p))) {
+        if (match > 0 && (bodies.every(({ hit }) => hit.body?.kind === 'star') || notable(p))) {
             found.push({ hit: { p, body: null, label: title, sub: `${placeWhat(p)}, ${inRegion(p)}` }, score: match + KIND_WEIGHT[p.kind === 'system' ? 'system' : 'landmark'] + notability(p) });
         }
         found.push(...bodies);

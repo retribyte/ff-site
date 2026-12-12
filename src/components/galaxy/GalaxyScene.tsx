@@ -706,12 +706,16 @@ export default function GalaxyScene({ places, selectedId, onSelect, view, layers
             const out = new THREE.Vector3();
             return ray.ray.intersectPlane(plane, out) ? [out.x, out.y, 0] : null;
         };
-        let down: { x: number; y: number } | null = null;
+        // A click is one finger or the left button, down and up in one spot; a second finger makes it a pinch
+        let down: { id: number; x: number; y: number } | null = null;
         const onDown = (e: PointerEvent) => {
-            down = { x: e.clientX, y: e.clientY };
+            down = e.isPrimary && e.button === 0 ? { id: e.pointerId, x: e.clientX, y: e.clientY } : null;
+        };
+        const onCancel = () => {
+            down = null;
         };
         const onUp = (e: PointerEvent) => {
-            if (down && Math.hypot(e.clientX - down.x, e.clientY - down.y) < 6) {
+            if (down?.id === e.pointerId && Math.hypot(e.clientX - down.x, e.clientY - down.y) < 6) {
                 const p = hitPlane(e);
                 if (live.current.placing && p && Math.hypot(p[0], p[1]) <= N * S) live.current.onPlace(p);
                 else if (!live.current.placing) {
@@ -732,6 +736,7 @@ export default function GalaxyScene({ places, selectedId, onSelect, view, layers
         const el = renderer.domElement;
         el.addEventListener('pointerdown', onDown);
         el.addEventListener('pointerup', onUp);
+        el.addEventListener('pointercancel', onCancel);
         el.addEventListener('pointermove', onMove);
         // Markers sit over the canvas; forward their wheel events
         const onMarkerWheel = (e: WheelEvent) => {
