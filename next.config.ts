@@ -18,6 +18,8 @@ function gitVersion() {
 const appVersion = gitVersion() ?? { version: 'unknown', commit: 'unknown' };
 
 const nextConfig: NextConfig = {
+    // Dev only, for testing on a phone over the LAN: comma-separated hostnames or addresses
+    allowedDevOrigins: process.env.DEV_ORIGINS?.split(',').map((host) => host.trim()).filter(Boolean),
     env: {
         NEXT_PUBLIC_APP_VERSION: appVersion.version,
         NEXT_PUBLIC_APP_COMMIT: appVersion.commit,

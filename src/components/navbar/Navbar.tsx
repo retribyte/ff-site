@@ -15,6 +15,7 @@ const links = [
     { href: '/stories', label: 'Stories' },
     { href: '/characters', label: 'Characters' },
     { href: '/items', label: 'Items' },
+    { href: '/galaxy', label: 'Galaxy' },
     { href: '/convert', label: 'Convert' },
     { href: '/8ball', label: '8-Ball' },
 ];
@@ -38,7 +39,7 @@ function SessionArea() {
         <span className={styles.session}>
             <Link href='/account' className={styles.sessionLink} title='Your account'>
                 {user.icon && (
-                    <Image src={imageSrc(user.icon)} alt='' width={22} height={22} className={styles.sessionIcon} unoptimized />
+                    <Image src={imageSrc(user.icon)} alt='' width={33} height={33} className={styles.sessionIcon} unoptimized />
                 )}
                 <span className={styles.sessionName}>{user.username}</span>
             </Link>

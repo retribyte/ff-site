@@ -6,68 +6,140 @@ This version has breaking changes — APIs, conventions, and file structure may 
 
 # Final Frontier — Web Frontend
 
-Next.js rebuild of the legacy `ff-site` React app. Lore archive + authoring UI for a sci-fi TTRPG universe; consumes the `ff-server` Express/Prisma API.
+Next.js lore archive and authoring UI for a sci-fi TTRPG campaign, consuming the
+`ff-server` Express/Prisma API.
 
 ## Environment
-- **Node 22 via nvm required** (system node is 18). Run `nvm use` (there's an `.nvmrc`) before any npm/next command.
-- Two dev servers: ff-server API on **:3000** (`npm run dev` in `ff-server/`), this app on **:3001** (`npm run dev` here). `NEXT_PUBLIC_API_URL` points at the API (see `.env.example`).
-- ff-server's dev script runs `tsx watch` — it auto-restarts on save.
-- **Versions come from git tags** (footer + `/api/version`): put `[minor]` or `[major]` in a PR's title/description to cut a release when it merges; otherwise every merge is a patch. See `docs/versioning.md`.
-- Production builds use a separate distDir (`.next-build`) so `npm run build` can't corrupt a running dev server.
+
+- **Node 22 via nvm** (system node is 18): `nvm use` before any npm or next command.
+- ff-server on **:3000**, this app on **:3001** (`npm run dev` in each).
+  `NEXT_PUBLIC_API_URL` points at the API (`.env.example`).
+- Production builds use `distDir` `.next-build`, so `npm run build` can't corrupt a running
+  dev server.
+- Versions come from git tags: `[minor]` or `[major]` in a PR's title or description cuts
+  that release on merge, otherwise a patch (`docs/versioning.md`).
 
 ## Workspace
-- `ff-site/` and `vortox-bot/` are **symlinks to legacy repos** — reference only, gitignored, excluded from tsconfig. Never import from any symlink.
-- `ff-server/` is also a symlink but is the **live API we actively develop** — it's a separate git repo; commit its changes there (`git -C`), separately from this one.
-- Requirements live in `ff-server/FF design document.md` (FR-* / NFR-* ids). The ff-server Prisma schema is the canonical data model; `src/lib/types.ts` mirrors it. Schema changes go through `prisma db push` (no migrations dir).
-  - All FR-* requirements are fulfilled. FR-AUTH-4's "display name" was deliberately dropped: usernames are fixed (the archive import maps players by username) and there's no separate display name.
-- `archive-to-markdown/` is the episode-import pipeline (Discord export → markdown → API JSON → `/import` page). See its README before touching import/conversion.
-  - The `/import` page is open to **any member** (who is always credited as an author; replacing a story's text is for its authors and admins) and renders a **preview** with the real `StoryReader` (`preview` mode: no links, anchors or NPC naming) before upload, and won't upload while any NPC quote is unnamed. Selecting words in a preview narration paragraph opens a "spoken by" box (`StoryPreview`, `markDialogue.ts`) that edits the draft itself: a name makes them a doc speaker's quote (mapped on the speakers list), `@Name` a character's, blank an unnamed NPC quote; "make it narration" undoes a quote. The preview lays both rails inside its frame (`.preview` in `story.module.scss`). Stories go straight to the shelf; there are no drafts. The Google Doc form's details (title, slug, blurb, season, authors, date, canon) edited after converting go straight into the draft (`onDetails`); only colors and dialogue style need converting again. A revision (`PUT /stories/:slug/import`) replaces the story's blurb and published date when the draft sets them, and its authors when the draft names some and an admin uploads it; anything left out stays. On the story page, its authors and admins edit the blurb (`StoryBlurb` → `PATCH /stories/:slug/blurb`) and the published date in place. When the form's slug matches a story with a stored `importMeta` (the color → speaker map of its last Google Doc import), `DocxStoryForm` pre-fills those colors and marks the rest "new"; picks made in the form win. A doc's pictures convert to `IMAGE` lines (`meta.images`): the importer lists them with a booru post # field each (checked via `GET /booru/:id`; blank = left out), since story pictures live on booru.vortox.space, never in the DB. The reader shows `StoryLine.imageUrl` through `imageSrc` (the booru proxy).
-  - **Vortox Machina updates through `/import` like any story** ("vortox machina: update it from a discord export", `DiscordStoryForm`): pick a DiscordChatExporter JSON export of the whole #cyoa-vm channel (no Discord token anywhere); ff-server's `POST /stories/convert/discord` (`src/story/convert/discord.ts`) reads every GM entry into lines, dialogue carrying its speaker code (`E:`, `?:`, `??:`, `?2:`...; an entry in an older format is left out with a warning). The form maps each code to a speaker as the Google Doc form maps colors, remembered on the story (`importMeta.codes`); before any are remembered it suggests each code from who speaks the same lines on the shelf.
-  - **Revision review** (any source: Google Doc, Discord, .json): when the draft's slug is a story the user may replace, the importer loads it whole (ff-server `GET /stories/:slug/text`, lines in import shape) and lists every line the draft changes, adds or drops (`RevisionReview`, `src/lib/storyRevision.ts`: lines align by text, leftovers pair up as edits by likeness, a word diff per edit). Each defaults to the draft's side; "keep shelf" keeps a fix made on the site, a 🎭 voice, or a line the draft lost. The preview, the NPC-name gate and the upload all use the merged result, so `PUT /stories/:slug/import` (notes carried) gets exactly what was reviewed.
-  - The `/import` page is **story-only**. Admins import and update episodes at **`/admin/episodes`** (navbar "Admin", admins only): pick md-to-api.py's JSON files, it previews (new / update / unchanged per episode, conflicts, missing players, NPC voices to create), then dry-runs or imports them all in one transaction (ff-server `POST /admin/episode-import`). An episode whose season and number are already in the archive is **updated in place** (`src/jobs/episodeImport.ts` + `messageAlign.ts` in ff-server): its messages are lined up with the file's, so commentary notes follow their message (a removed message's notes go to the nearest kept one), a line whose file names no persona keeps its stamp, and times stay on the clock they were stored on (the file's times have no zone). This is how markdown fixes reach prod. Maintenance jobs (story hashes) run from `/admin/jobs`, and `/admin/history` shows every run's log. Committing markdown here never changes the live archive: the site reads the production database, so new and edited episodes still have to be imported there. It and `story-md-to-api.py --upload` send each story as one request to ff-server's atomic `POST /stories/import` — nothing partial can be left behind, so there's no eject/rollback UI; a 409 means it's already on the shelf. The CLI uploaders (`api-import.py`, `episode-json-upload.py`) still work on dev machines via the chunked append endpoints, but `api-import.py --replace` deletes the episode first, taking its commentary notes with it.
 
-## Analytics and logs
-- **Views** (`src/lib/views.ts`): episode pages and story/chapter pages call `recordView(kind, slug)` once the page is known to exist. It posts to ff-server's `POST /views` from Next's `after()`, passing the session token so the server can count signed-in and anonymous views in separate columns. Counts only, never who read what (the user's call, 2026-11-07). `/admin/views` reads `GET /admin/views`; `/admin/log` reads `GET /admin/logs` (ff-server's in-memory log buffer).
-- **Admin console** (`src/app/admin/`): a full-window layout (`layout.tsx`: the sticky full-height `AdminNav` sidebar beside `main.content`, no `--content-width` cap), one route per tool: `/admin/episodes`, `/voices`, `/jobs`, `/history`, `/views`, `/log`, `/users`, `/portraits`. `/admin/users` lists every account from ff-server's admin `GET /users` (which adds `inactive` and `_count`) with the profile's badges (admin, inactive) plus "active" (neither inactive nor disabled) and "disabled" (`loginDisabled`); the whole row links to the profile (the name link's `::after` covers the row; the wiki and booru links sit above it). Every page calls `requireAdmin()` itself rather than trusting the layout. `/admin` is a dashboard fed by ff-server's `GET /admin/metrics` (views per UTC day, job outcomes, the last 24 hours of requests from the log buffer) plus the views, job-run and log endpoints, each loaded on its own so one failing call leaves the rest. On a window wider than 100rem it fits the window height exactly (`.dash`: the list cards scroll inside themselves instead of the page). Charts are `BarChart` (CSS columns, hover tooltips, a hidden table for screen readers; hide that table with a wrapper, never `srOnly` on the `<table>`, which ignores the 1px height) in the `--chart-1`/`--chart-2` tokens, checked for colour-blind separation on `--surface-2`.
+- `ff-server/` is a symlink to the live API repo: commit its changes with `git -C ff-server`.
+  `ff-site-old/` (the legacy React site) is reference only. Symlinks are gitignored and
+  excluded from tsconfig: never import from them.
+- Requirements: `ff-server/FF design document.md` (FR-AUTH-4's display name was dropped on
+  purpose: usernames are fixed and there is no display name). The data model is ff-server's Prisma
+  schema; `src/lib/types.ts` mirrors it.
+- `archive-to-markdown/` is the episode and story import pipeline; read its README first.
 
 ## Architecture
-- **Production** (self-hosted; see `ff-server/docs/deploying.md`): one origin, where the site proxy sends `/api/` to ff-server and everything else to this app. So the site's own route handlers live under **`/site/`** (`/site/auth/*`, `/site/ff/*`), never `/api/`. `next.config.ts` builds a standalone server (`output: 'standalone'`) with `images.unoptimized` (pixel art; resizing would blur it). `src/lib/api.ts`: server code reads `API_URL` at runtime (loopback to ff-server in prod), browser code `NEXT_PUBLIC_API_URL` (built as `/api`). Merging to `main` deploys via GitHub Actions, which runs `scripts/deploy-local.sh` on the self-hosted runner (builds HEAD in a temp worktree and restarts `ffsite`).
-- **Auth**: the ff-server JWT lives in an httpOnly cookie `ff_token`, set by the `/site/auth/*` route handlers. Server components call `getSessionUser()` / `getToken()` (`src/lib/auth.ts`); client components read `useSession()` and send authenticated API calls through the generic proxy `/site/ff/[...path]`. Browser JS never sees the token.
-  - Password changes go through `/site/auth/password` (not the proxy): ff-server revokes every older token and returns a fresh one, which that route swaps into the cookie.
-  - `SessionUser.mustChangePassword` (seeded/reset accounts): `PasswordChangeGate` (in the root layout) pins the user to `/account` until they change it; ff-server refuses their writes meanwhile.
-  - Admins see a "Reset password" control on a player's `/users/[username]` page (`ResetPasswordControl` → ff-server `POST /users/:id/password-reset`): back to the default password, forced change, every session signed out. Not shown on admin profiles.
-  - Character and persona avatars can be uploaded (`AvatarField`, `AvatarUploadButton`, `src/lib/avatarUpload.ts`): PNG, at most 14x14 and 16 KB. The picked file goes up as a `data:` URL in the record's normal `image` field, and ff-server stores it and writes back `/api/avatars/<sha256>.png`, which `imageSrc` routes through `/site/ff`.
-  - `/account` edits the user's own profile (bio, wiki username, booru avatar by post ID) and password; `/users/[username]` is the public profile. Link people with `UserLink`.
-- **Reconstructed episodes**: `Episode.reconstructed` marks episodes rewritten from memory, not recovered from logs (FF1's lost early episodes, manuscripts in `archive-to-markdown/md/ff1/reconstructed/`, `"reconstructed": true` in `meta/ff1.json`). They're stored before the archive (FF1 episode_no -3..0) with no message timestamps (undated `**Account**` headers in the markdown), show as "R1"…"Rn" via `episodeNumberLabel` (`src/lib/seasons.ts`) with a "reconstructed" tag, and never count as a character's first appearance when an archived episode exists.
-- **In-universe dates are GUY calendar integers** (equinoxes since the GUY epoch; 1 equinox = exactly 1 Earth day), e.g. `Character.dob`. Use `src/lib/guy-time.ts` — an identical copy lives at `ff-server/src/utils/guy-time.ts`; keep them in sync. Real-world timestamps (messages, playedDate) stay DateTime.
-- **User rich text** (character blurbs, item descriptions, bios, commentary) is stored as ff-server-sanitized HTML with plain text entity-encoded: render it with `RichText`, never as a text node (that shows `&amp;`). Editors decode it for the textarea (`richTextField` in the editor schemas, `decodeEntities` in `src/lib/html.ts`).
-- **Record editing is schema-driven**: field definitions live in `src/lib/editor/schemas.ts` (`EDITOR_SCHEMAS`); `RecordEditor` renders/validates/submits any registered kind. Add fields there, not in per-page forms.
-- **`/search`** is server-rendered from URL params: `sort` (`first`/`last` = archive order via ff-server `sort=appearance&dir=`, default best match), `exclude` (season slugs), and a page param per section (8 rows each). Transcripts, stories and commentary come from ff-server's paginated `GET /search?category=` (messages|storyLines|commentaries), whose hits carry season and speaker fields for the season tags and avatars.
-- **Category search** (FR-SR-1) uses the shared `IndexScan` component; season/episode slugs and deep links come from `src/lib/seasons.ts`.
-- **Story categories**: a story's branch comes from its campaign's `Season.kind` (`storyBranch` in `src/lib/stories.ts`: MAINLINE/PLANNED = mainline, SIDE or no campaign = spin-off) and `Story.canon` (default true; `canon: no` in manuscript frontmatter, the import form's non-canon box, or an admin's "shelf settings" on the story page). Vortox Machina is the story-only SIDE season `VM` (ff-server `npm run seed:story-shelf`, which also marks the known non-canon stories), hidden from the Archives roster like T&L. `/stories` filters by season (one chip per season on the shelf) and canon status, and tags each card with its season code and canon status; story stats are word counts (`wordCount`, from ff-server), not line counts.
-- **Story bookmarks** (`src/lib/storyBookmarks.ts`): browser-only, one per story, localStorage `storyBookmarks` = `{slug: chapter * 100000 + line}` (100000 since a chapter can run to thousands of lines). The reader rail's last button (🔖) sets it on a later line, clears it on the bookmarked line, and asks (`window.confirm`) before moving it to an earlier one; the bookmarked line wears a ribbon (`.line[data-bookmark]::after`). Nothing jumps on its own: `BookmarkJump` ("↓ jump to bookmark") sits in the header beside the word count on the table of contents and chapter pages, and drops a bookmark that no longer fits the story's chapters.
-- **Player characters (campaign cast)**: ff-server `GET /seasons/:season/cast` finds a campaign's player characters from its transcripts: in each episode, every player's most active character (QUOTE + ACTION messages). A player's main leads nearly every episode they attend; a side character (Bail, Ibraxas) only the episodes it carried. Nobody is excluded, so in FF4 (the only campaign with a GM) the GM's busiest NPC per episode counts too; admins curate those (demote to NPC). Admins can also add characters per campaign by hand (`Character.mainIn`, `SpeakerAdmin` → "add to cast…" → `PUT /characters/:id/main-in`): the only way a story-only campaign gets a cast. `/archives/[season]` lists the cast as avatars (`CastAvatar`, name on hover), most messages first; each episode page lists the ones that led it.
-- **Character colors**: `Character.color` is the dark-mode color, `Character.colorLight` an optional light-mode override. Always resolve display colors with `characterColor(name, color, mode, colorLight)` (`src/lib/characterColors.ts`): each theme takes its own color, then the legacy table, then the other theme's color made readable (`suggestColorFor` in `src/lib/colorContrast.ts`: same hue, lightness moved in OKLCH until 4.5:1 on that theme's backgrounds), then the name hash. The character editor's two color fields (`theme` in the schema) show that resolved color when empty (in the picker and as the hex placeholder), so the suggestion and the site always agree. The editor draws them as one control (`ThemeColorPair`, with a transcript-block preview per theme and the characters with a similar color, `SimilarColors`); the lock between them (editor state only, not stored) ties the two: locked, editing either sets the other to it made readable for that theme; it starts unlocked when the two were picked separately (or the legacy table supplies the light color). A color under 4.5:1 gets a "use suggestion" button (the nearest readable version of the picked color). Look colors up by the character's own name, never a persona's display name.
-- **Character index**: `GET /characters` returns `quoteCount` and per-campaign first `appearances`; `CharacterIndex` sorts by them (`src/lib/characterSort.ts`; default: times quoted, most first, since there's no "main character" field) and can group by campaign, where a character is listed under every campaign they appear in.
-- **Commentary notes** sit on a transcript message or a story line (a `commentaries` row has exactly one; `notesUrl` in `CommentaryThread` builds either's address). They show three ways: the rail beside each transcript block or story line (`CommentaryThread`; the rail is link, personas/voices (🎭, who may change them), notes, outside the text's box; a story line's rail shows on hover, and a line with notes keeps its count visible), an episode's list above its transcript, and a user's list on `/users/[username]` (ff-server `GET /users/:id/commentaries`, with story notes linking to their line); both lists use `NoteList`. Replacing a story's text (`PUT /stories/:slug/import`) keeps its notes: each moves to the new line with the same text, else the line at its old position (ff-server `src/story/note-carry.ts`). Note search still covers transcript notes only. Same-page `?line=N` links use `LineJumpLink` (pushState, no transcript refetch).
-- EMBED message `text` is a JSON string `{title?, description[], footer?}`; the transcript reader regroups consecutive messages by player+character into Discord-style blocks.
-- **Story dialogue presentation**: `Story.format` (`SCRIPT` | `PROSE`) switches script-style vs novel-style rendering. A NARRATION `StoryLine` may carry `segments` (ff-server's `story_segments` rows, served as `[{text, characterId?, personaId?, persona?, italic?, bold?}]`) — the universal inline-run primitive for embedded dialogue *and* inline italic/bold — with segment texts concatenating verbatim to `text` (server-derived, so they never desync; search/scan stay on `text`). Block section headings use the `HEADING` line type. Import: `[spoken]{Speaker}` dialogue spans, `*italic*`/`**bold**` emphasis, and `## Title` headings in the story markdown; the docx converter maps Heading 1→chapter, Heading 2→heading line in prose.
-- **Story voices are personas** (2026-11-10): a story line or segment is voiced like a message, by `characterId` alone, `characterId` + one of its personas (`personaId`), or an NPC persona alone (`characterId` null). A persona restyles story quotes as it does messages: name, color and avatar each fall through `persona ?? character` (`storyVoice` in `src/lib/stories.ts`; the reader's color rule keys fallbacks on the character's own name). NPC quotes read grey unless their persona has a color, never link anywhere (name tooltip, `help` cursor), and show a head in the avatar rail only when the NPC has an avatar. `slimLine` derives the reader's `speaker`/`npcVoice`/`npc` from the persona, so don't read those fields off the API (they're deprecated there). Import: a doc color that stands for "whichever NPC is talking" (gray `#666666` defaults to it) converts to unnamed NPC voices (`[spoken]{?}` / `> ?:`, segment `npc: true` / line `npcVoice: true`); the importer's `NpcVoiceNamer` must name every one before upload: a name is an NPC persona (found or created on upload, shared by name across the archive), `@Name` gives the quote to a character and `@Name as Persona` to a character as a persona. A named speaker maps on the "speakers → characters" list to a character or a character-as-persona (exact character name first, then a character persona's name), else it uploads as an NPC of that name. A revision (same slug) pre-fills its gray quotes from the story as it stands (`POST /stories/:slug/voices/carry`). Readers change a voice from the line's action rail, never by clicking the quote (quote text only links or shows a tooltip, as in transcripts): the 🎭 button (`VoiceNamePopover` → `PATCH /api/stories/:slug/voices`; a "quote" picker when the line has several) lets the story's authors or an admin give an NPC quote another NPC name, optionally with the next quotes by the same voice, or give it to a character (as a persona or not; logged in the admin History), and lets admins change a quote a character already speaks to another character, a persona or an NPC (ff-server allows that for admins only and always logs it, `src/story/voice-targets.ts`). An NPC left with no lines anywhere is deleted. **Story voices** (`/admin/voices`) moves story dialogue in bulk between NPCs, characters and characters as personas (preview = dry run). `src/lib/voiceOptions.ts` builds the "Vec" / "Vec as Sascha" choices all of these list.
 
-- **Portrait creator** (`/portraits`): a Starbound character creator in the browser. `scripts/portrait-extract/extract.py` (Python, stdlib; own README) reads the Starbound paks and mods on a dev machine into `.portrait-bundle/` (gitignored; game and mod assets never go into version control, and never under `public/`): **one folder per mod** (`mod.json`, `items.json`, `sprites.pack`) holding only that mod's own contribution, so deleting a folder removes the mod. **ff-server hosts the bundle, for signed-in members only** (its `PORTRAIT_BUNDLE_DIR`; see its CLAUDE.md, "Portrait bundle"): the page (`src/app/portraits/page.tsx`) requires a login and fetches `GET /portrait/settings` (race list, categories, curation; database tables, not files), and the browser gets sprites from `/site/portrait-bundle/[...path]`, a route handler that adds the session token and forwards `Range` and the gzip ff-server made (node:http, because fetch would unzip it). Never serve sprites from a public path. `merge.ts` combines the mods the server sends in load order; `browserBundle.ts` fetches sprites as byte ranges of each pack, batched (`pack.ts`). `curation.ts` applies the server's curation (hidden clothing, per-species clothing, pixel repairs), set once by `BrowserBundle.load(curation)` (`setCuration`; tests set their own). `src/data/portrait/races.json` and `curation.json` are only the source ff-server's `npm run portrait:import-settings` loads; nothing under `src/` reads them at runtime (`skipMods` is still read by the extractor). **Members add mods at `/portraits/mods`** (`ModUploader.tsx`, also on the admin page): `src/lib/portrait/extract/` is a port of the Python extractor that runs in the browser over the member's own files (`sources.ts`: paks and loose folders as Blobs, load order, patches, frames; `extract.ts`: species, items, one mod's folder; `browser.ts`: chosen files to sources, and the upload in 2 MB pieces through `/site/portrait-upload/[mod]`). It needs the base game's packed.pak beside the mod, because a mod is read against the files it changes. **Change the Python and the TypeScript extractor together**: `parity.test.ts` (needs `STARBOUND_DIR`, skipped otherwise) compares their output on a real install, and `extract.test.ts` covers made-up mods. `merge.ts` works out load order itself (`loadOrder`: priority, id, `after`), since folders come from different machines; mod.json's `order` is not used. "Make avatar" (`AvatarModal.tsx`, pure parts in `src/lib/portrait/avatar.ts`) cuts the 14x14 avatar, with an eraser, and can put it on a character through the normal avatar upload (`PUT /characters/:id` with a `data:` URL). The creator's Saved tab (`SavedPanel.tsx`) keeps portraits in ff-server (`/portraits`, private to the member; thumbnails come through `/site/ff`). `scripts/portrait-push.sh` copies mod folders to the production server (outside both deploy folders; `PORTRAIT_SSH`/`PORTRAIT_DEST` come from your environment). Admins edit the live settings at `/admin/portraits` (`src/components/admin/PortraitAdmin.tsx`: mods on/off/delete, race list, categories, hidden clothing, pixel repairs; ff-server's `/admin/portrait/*`). `src/lib/portrait/` is the DOM-free engine: a `Recipe` becomes ordered layers (`humanoid.ts`, ported from the game's `createHumanoid`/`renderPortrait`), colour directives apply (`directives.ts`) and `compose.ts` draws 43x43 RGBA. Sprites are decoded by `png.ts`, never a canvas (it alters exact colours). **Style layers are generic** (`StyleSlot` in `types.ts`, built per gender by `species.ts`): the game's hair, facial hair and facial mask are three built-in slots, and a `.species` file's `ffLayers` adds any number more, each a folder of sheets per style drawing on the head, body and both arms (laid out like that part's own sheet and cut with its frames: `Layer.framesOf`), placed in the draw order by `above` (`layerOrder` in `humanoid.ts`). `ffClothingFit` moves and resizes clothing for a body of another shape (`fitPixels` in `compose.ts`; the helmet mask follows). Neither exists in Starbound; the game ignores the keys. Recipes are `v: 2` (`styles: {layerId: [picks]}`, `styleColors`); `upgradeRecipe` reads v1 everywhere a recipe comes in (draft, saved, pasted). Race `lock` keys are layer ids. The guide for mod authors is `docs/portrait-species-extensions.md`: keep it in step with `species.ts`. Races are the server's race list over the bundle's species: one species can be several races via `exclude` (mods that race leaves out: their sprites and their patches to the `.species` file, applied by `species.ts`; always read a species through `speciesFor`) and `prefer` (mods whose sprites win over load order); unlisted species show as uncategorised. Hide a race with `hidden: true` (deleting its entry makes it reappear as uncategorised). Tests use made-up mods only: `npx vitest run src/lib/portrait` (the bundle test runs only when a bundle is on disk) and `python3 -m unittest discover scripts/portrait-extract`.
+- **Production** (self-hosted; `ff-server/docs/deploying.md`): one origin
+  whose proxy sends `/api/` to ff-server, so this app's own route handlers live under
+  **`/site/`**, never `/api/`. Standalone output with `images.unoptimized` (pixel art;
+  resizing would blur it). Server code reads `API_URL` at runtime, browser code
+  `NEXT_PUBLIC_API_URL` (`src/lib/api.ts`). A merge to `main` deploys.
+- **Auth**: the ff-server JWT lives in the httpOnly cookie `ff_token`, set by `/site/auth/*`.
+  Server components use `getSessionUser()` / `getToken()` (`src/lib/auth.ts`); client
+  components use `useSession()` and the proxy `/site/ff/[...path]`. Browser JS never sees
+  the token. Password changes go through `/site/auth/password`, which swaps in the fresh
+  token. `PasswordChangeGate` pins `mustChangePassword` users to `/account`. Admin pages
+  each call `requireAdmin()` rather than trusting the layout.
+- **API calls** go through `src/lib/api.ts` (unwraps the `{status, data|message}`
+  envelope; `apiPaged` for paginated endpoints).
+- **Record editing is schema-driven**: add fields to `EDITOR_SCHEMAS`
+  (`src/lib/editor/schemas.ts`), not per-page forms.
+- **User rich text** is ff-server-sanitized HTML: render with `RichText`, never as a text
+  node; editors decode it (`decodeEntities` in `src/lib/html.ts`).
+- **GUY dates** (`src/lib/guy-time.ts`) and **slugs** (`src/lib/slug.ts`) have identical
+  copies in ff-server; change both.
+- **Character colors**: always resolve with `characterColor(name, color, mode, colorLight)`
+  (`src/lib/characterColors.ts`), looked up by the character's own name, never a persona's.
+  `color` is dark mode; `colorLight` an optional override.
+- **Avatars** upload as a `data:` URL in the record's `image` field (`src/lib/avatarUpload.ts`;
+  PNG, 14x14, 16 KB); `imageSrc` routes stored paths through `/site/ff`.
+- **Archive and imports**: the `/import` page is story-only and open to any member;
+  episodes are imported by admins at `/admin/episodes`, which updates existing episodes in
+  place. Committing markdown never changes the live archive: episodes must be imported on
+  prod. `api-import.py --replace` deletes the episode first, taking its commentary with it.
+  Story pictures live on booru.vortox.space, never in the DB.
+- **Story voices are personas**: a line or segment is voiced by a character, a character
+  as one of its personas, or an NPC persona (`storyVoice` in `src/lib/stories.ts`). The
+  reader's `speaker`/`npcVoice`/`npc` come from `slimLine`, derived from the persona. NPC
+  quotes never link; voices change from the line's action rail, never by clicking the quote.
+  Every NPC quote must be named before upload. `src/lib/voiceOptions.ts` builds
+  the voice pickers.
+- **Story segments** concatenate verbatim to the line's `text`; search and scan use `text`.
+- **Reconstructed episodes** (`Episode.reconstructed`, FF1 episode_no -3..0) show as
+  R1..Rn (`episodeNumberLabel`) and never count as a first appearance.
+- **Admin charts** (`BarChart`): hide the screen-reader table with a wrapper; `srOnly` on
+  a `<table>` ignores the 1px height.
+- **Views** (`recordView`, `src/lib/views.ts`) are counted from `after()`; counts only,
+  never who read what.
+- **Galaxy map** (`/galaxy`, `src/components/galaxy/`; API in ff-server `src/galaxy/`):
+  - The address is the state: `readAddress` / `addressUrl` in `data.ts`; entering or
+    leaving a system pushes history, other picks replace it.
+  - `data.ts`: frame math, regions, designations (`designate`; rules in the workspace's
+    `wiki/reports/astronomical-designations.md`), reference scales and physics. Its key
+    lists must match ff-server's `galaxy.validation.ts`. Rules duplicated server-side,
+    kept in step: `satelliteRange` = `checkClearance`, `groupZoneLimits` = `checkGroupZone` and
+    `checkOneOfGroupZone`.
+  - `store.ts`: places stay in step with ff-server through `/site/ff/galaxy`. The edit
+    panel sends nothing until Save, and unsaved edits confirm before being discarded.
+  - Members never type raw numbers: sizes and orbits are picked against reference bodies,
+    and every default goes through `vary` so new bodies don't all match the references.
+  - `GalaxyScene.tsx` (three.js, DOM markers on top) draws a frame only when `dirty` or the
+    camera moved; anything that changes the picture without a React render must set
+    `dirty`.
+  - `SystemView.tsx` drives orbits by writing SVG `transform` attributes from a ref clock,
+    and uses gradients rather than filters. CSS transforms or `will-change` on moving
+    parts once ran the browser to 28 GB; filters repaint every frame.
+  - No WebGL: `public/galaxy/still.webp`, regenerated from the dev-only `/galaxy/still`
+    page, then `node scripts/untag-image.mjs` (images under `public/galaxy/` stay
+    untagged so they color-match the SVG over them). The accretion disk is
+    `scripts/paint-accretion-disk.mjs`'s output.
+  - Not built yet: seeding the map from the wiki.
+- **Portrait creator** (`/portraits`, `src/lib/portrait/`):
+  - Sprites are Starbound game and mod assets: never in git, never under `public/`. ff-server
+    serves them to signed-in members through `/site/portrait-bundle/[...path]`.
+  - `scripts/portrait-extract/extract.py` and the browser port in
+    `src/lib/portrait/extract/` must change together; `parity.test.ts` (needs
+    `STARBOUND_DIR`) compares them.
+  - Sprites decode with `png.ts`, never a canvas, which alters exact colors.
+  - Style layers and `ffClothingFit` are our extensions to `.species` files; keep
+    `docs/portrait-species-extensions.md` in step with `species.ts`. Read a species through
+    `speciesFor`. `merge.ts` works out load order itself; `mod.json`'s `order` is ignored.
+    Hide a race with `hidden: true` (deleting its entry makes it reappear uncategorised).
+    Recipes are `v: 2`; `upgradeRecipe` reads v1 wherever a recipe comes in.
+  - Tests use made-up mods: `npx vitest run src/lib/portrait` and
+    `python3 -m unittest discover scripts/portrait-extract`.
 
 ## Conventions
-- **No MUI, no Tailwind, no component frameworks.** Hand-rolled SCSS Modules + design tokens (`src/styles/_tokens.scss`). Art direction: retro sci-fi × indie-web Neocities.
-- Season tokens (`--ff1`…, `--vm`) are for that season only. Gold highlights (warnings, results, artifacts) use `--gold`/`--gold-2` (VM's colors before it went teal).
-- Theming: `data-theme` attr on `<html>`, persisted in localStorage key `colorMode` (legacy-compatible). All colors via CSS custom properties — never hard-code.
-- API calls go through `src/lib/api.ts` (handles the `{status, data|message}` envelope; `apiPaged` for endpoints that return `total/page/limit`).
-- 4-space indent, single quotes (matches legacy codebase style).
-- In JSX, text that follows a closing tag on the same line (`</code> turns`) is rendered without its space in this build: write `</code>{' '}turns`.
-- API-backed index pages need `export const dynamic = 'force-dynamic'` or they prerender against a dead API at build time.
-- **Never use `·` (middle dot) in site text or UI** (the user's call, 2026-11-07). Don't swap in a lookalike separator glyph either (`⭑`, `•`, `∙`, `|`, `/` used as a divider, etc.), even though some older code still uses `⭑`; don't copy those. Separate items with words or punctuation ("21 of 24 episodes, 1,497 messages"), separate elements, or typography (a pixel-label span next to a title).
 
-## Data & testing
-- **The DB is disposable dev data, not canonical — the archives are.** Canonical source for transcripts: `archive-to-markdown/md/` hand-edited markdown, imported via `md-to-api.py` (FF2/FF3; FF4 as episodes get edited — `discord-exports/` JSON is FF4's reference/raw material, converted to markdown by `ff4-to-md.py`; unedited FF4 episodes can still import directly via `discord-json-to-api.py`). See `archive-to-markdown/notes/HANDOFF-ff4-editorial.md`. Postgres `episodes`/`messages` rows are just an import target — freely delete-and-reimport an episode to fix drift between the DB and a pipeline change, no need to preserve DB state for its own sake. Still check for real user-authored data first (commentaries, persona/alias assignments) before wiping — `episode.service.ts`'s `deleteEpisode` cascades those away too.
-- The local Postgres is seeded with the real archive: seasons FF2 (22 episodes) and Vortox Machina, ~24k messages. **Never re-run `npm run seed` casually — it wipes user-authored content.**
-- Dev logins: username = player name, password = `<lowercase>123` (e.g. `Trey` / `trey123`, role ADMIN) — see `ff-server/prisma/seed-legacy.ts`. Seeded accounts must change their password on first login; to skip that in dev, `UPDATE "User" SET "mustChangePassword" = false;`. The Archivist can't log in.
-- Verify UI changes end-to-end with headless Playwright driven from the session scratchpad (`npm i playwright` there; chromium is already cached). `.pixel-label` text renders uppercase — compare `innerText` case-insensitively.
+- **No MUI, no Tailwind, no component frameworks.** SCSS Modules and the design tokens in
+  `src/styles/_tokens.scss`. Art direction: retro sci-fi × indie-web Neocities.
+- Theming: `data-theme` on `<html>`, persisted in localStorage `colorMode`. Every color is a
+  CSS custom property. Season tokens (`--ff1`…, `--vm`) are for that season only; gold
+  highlights use `--gold` / `--gold-2`.
+- 4-space indent, single quotes.
+- In JSX, text after a closing tag on the same line loses its space in this build: write
+  `</code>{' '}turns`.
+- API-backed index pages need `export const dynamic = 'force-dynamic'`, or they prerender
+  against a dead API at build time.
+- Separate items in site text with words, punctuation, separate elements or typography
+  ("21 of 24 episodes, 1,497 messages"). The middle dot `·` and lookalike separator glyphs
+  (`⭑`, `•`, `∙`, `|`, `/` as a divider) are banned, even where older code uses `⭑`.
+- Comments follow the workspace rule: only what naming can't say (units, nulls,
+  invariants, cross-file coupling, a reason that keeps a choice from being undone), one
+  line where possible, no decision history and no narration of the code.
+
+## Data and testing
+
+- Transcripts' source of truth is the hand-edited markdown in `archive-to-markdown/md/`,
+  imported with `md-to-api.py` (FF4 status: `archive-to-markdown/notes/HANDOFF-ff4-editorial.md`).
+  The dev DB is an import target: re-import an episode freely, but check for user-authored
+  data (commentary, persona stamps) first, since deleting an episode cascades it away.
+  Never run `npm run seed` casually: it wipes user-authored content.
+- Dev logins: username = player name, password = the default in
+  `ff-server/src/user/default-password.ts`. Skip the forced change with
+  `UPDATE "User" SET "mustChangePassword" = false;`.
+- Verify UI changes with headless Playwright from the session scratchpad (`npm i playwright`
+  there; chromium is cached). `.pixel-label` text renders uppercase: compare `innerText`
+  case-insensitively.
